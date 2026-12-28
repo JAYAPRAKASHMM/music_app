@@ -34,6 +34,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import android.Manifest;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -59,6 +65,8 @@ import com.getcapacitor.PermissionState;
 )
 public class LocalBackendPlugin extends Plugin {
     private static final String TAG = "LocalBackendPlugin";
+    private static final ExecutorService STREAM_RESOLVER = Executors.newCachedThreadPool();
+    private static final int STREAM_RESOLVE_TIMEOUT_SECONDS = 45;
     private static final String USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
             "AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -253,6 +261,20 @@ public class LocalBackendPlugin extends Plugin {
     }
 
     private AudioSelection resolvePreferredAudioStream(String videoUrl) throws Exception {
+        Future<AudioSelection> task = STREAM_RESOLVER.submit(() -> resolvePreferredAudioStreamWithRetry(videoUrl));
+        try {
+            return task.get(STREAM_RESOLVE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException timeout) {
+            task.cancel(true);
+            throw new IOException("YouTube audio extraction timed out after " + STREAM_RESOLVE_TIMEOUT_SECONDS + " seconds", timeout);
+        } catch (ExecutionException failure) {
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            throw new IOException("YouTube audio extraction failed", cause);
+        }
+    }
+
+    private AudioSelection resolvePreferredAudioStreamWithRetry(String videoUrl) throws Exception {
         final int maxAttempts = 2;
         Exception lastException = null;
 
@@ -373,7 +395,7 @@ public class LocalBackendPlugin extends Plugin {
     }
 
     private static class SimpleDownloader extends Downloader {
-        private static final int TIMEOUT_MS = 15_000;
+        private static final int TIMEOUT_MS = 10_000;
 
         @Override
         public Response execute(Request request) throws IOException {
@@ -403,38 +425,26 @@ public class LocalBackendPlugin extends Plugin {
             conn.connect();
             int code = conn.getResponseCode();
 
-            InputStream is = code < 400 ? conn.getInputStream() : conn.getErrorStream();
-            String responseBody = "";
-            if (is != null) {
-                try {
-                    ByteArrayOutputStream response = new ByteArrayOutputStream();
-                    byte[] chunk = new byte[8192];
-                    int count;
-                    while ((count = is.read(chunk)) != -1) {
-                        response.write(chunk, 0, count);
+            try {
+                InputStream is = code < 400 ? conn.getInputStream() : conn.getErrorStream();
+                String responseBody = "";
+                if (is != null) {
+                    try (InputStream input = is; ByteArrayOutputStream response = new ByteArrayOutputStream()) {
+                        byte[] chunk = new byte[8192];
+                        int count;
+                        while ((count = input.read(chunk)) != -1) response.write(chunk, 0, count);
+                        responseBody = new String(response.toByteArray(), StandardCharsets.UTF_8);
                     }
-                    byte[] bytes = response.toByteArray();
-                    responseBody = new String(bytes, StandardCharsets.UTF_8);
-                } catch (Exception ignored) {
-                } finally {
-                    is.close();
                 }
-            }
 
-            Map<String, List<String>> filteredHeaders = new HashMap<>();
-            for (Map.Entry<String, List<String>> e : conn.getHeaderFields().entrySet()) {
-                if (e.getKey() != null) {
-                    filteredHeaders.put(e.getKey(), new ArrayList<>(e.getValue()));
+                Map<String, List<String>> filteredHeaders = new HashMap<>();
+                for (Map.Entry<String, List<String>> e : conn.getHeaderFields().entrySet()) {
+                    if (e.getKey() != null) filteredHeaders.put(e.getKey(), new ArrayList<>(e.getValue()));
                 }
+                return new Response(code, conn.getResponseMessage(), filteredHeaders, responseBody, conn.getURL().toString());
+            } finally {
+                conn.disconnect();
             }
-
-            return new Response(
-                    code,
-                    conn.getResponseMessage(),
-                    filteredHeaders,
-                    responseBody,
-                    conn.getURL().toString()
-            );
         }
     }
 }

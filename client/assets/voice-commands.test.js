@@ -76,6 +76,17 @@ test('online playback selects the first playable result and skips failed results
   assert.equal(await findFirstPlayable(results, async () => false), null);
 });
 
+test('online playback bounds stream extraction attempts', async () => {
+  const results = [{ id: 'one' }, { id: 'two' }, { id: 'three' }, { id: 'four' }];
+  const checked = [];
+  const selected = await findFirstPlayable(results, async (item) => {
+    checked.push(item.id);
+    return false;
+  }, 3);
+  assert.equal(selected, null);
+  assert.deepEqual(checked, ['one', 'two', 'three']);
+});
+
 test('temporary voice activity expires after three days and caps stored history', () => {
   const values = new Map();
   global.localStorage = {

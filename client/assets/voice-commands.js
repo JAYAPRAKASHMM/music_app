@@ -49,8 +49,11 @@
     return items[(base + direction + items.length) % items.length];
   }
 
-  async function findFirstPlayable(items, canPlay) {
-    for (const item of items || []) if (await canPlay(item)) return item;
+  async function findFirstPlayable(items, canPlay, maxAttempts = Infinity) {
+    const candidates = (items || []).slice(0, Math.max(0, maxAttempts));
+    for (let index = 0; index < candidates.length; index += 1) {
+      if (await canPlay(candidates[index], index)) return candidates[index];
+    }
     return null;
   }
 

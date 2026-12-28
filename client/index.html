@@ -43,7 +43,7 @@
           <i data-lucide="x"></i>
         </button>
       </div>
-      <p>Turn on the mic while MusicJP is open. Say “MusicJP” and a command together, or say “MusicJP” followed by one command within eight seconds. For screen-off use, ask Google Assistant:</p>
+      <p>MusicJP listens after the first microphone and notification permissions are granted, including while the app is in the background or the screen is locked. Say “MusicJP” and a command together, or say “MusicJP” followed by one command within eight seconds:</p>
       <ul class="voice-command-list">
         <li><span>Play a random download</span><strong>“MusicJP, play a song”</strong></li>
         <li><span>Play a song from online</span><strong>“MusicJP, play from online [song name]”</strong></li>
@@ -51,7 +51,7 @@
         <li><span>Skip / go back</span><strong>“MusicJP, next” / “MusicJP, previous”</strong></li>
         <li><span>Stop playback</span><strong>“MusicJP, stop”</strong></li>
       </ul>
-      <p class="voice-guide-note">In-app listening stops when MusicJP backgrounds or you turn the mic off. Ambient sound alone cannot control playback.</p>
+      <p class="voice-guide-note">Use the microphone button or the ongoing notification to turn listening off. Ambient sound alone cannot control playback. The command dialog shows the phrase Android heard and the action MusicJP is taking.</p>
       <button class="voice-activity-open" id="voice-activity-open" type="button">View recent activity</button>
     </dialog>
 
@@ -276,9 +276,9 @@
   <audio id="audio-player"></audio>
   <input type="hidden" id="url-input">
   <script src="/assets/config.js?v=7"></script>
-  <script src="/assets/voice-commands.js?v=6"></script>
+  <script src="/assets/voice-commands.js?v=7"></script>
   <script src="/assets/voice-activity.js?v=1"></script>
-  <script src="/assets/app.js?v=14"></script>
+  <script src="/assets/app.js?v=15"></script>
 </body>
 
 </html>

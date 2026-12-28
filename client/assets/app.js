@@ -112,6 +112,8 @@ function setVoiceStatus(message, kind = 'listening') {
   elements.voiceStatus.dataset.state = kind;
   elements.voiceStatus.classList.toggle('hidden', kind === 'off');
   elements.voiceBtn?.setAttribute('aria-pressed', String(state.voiceSessionActive));
+  elements.voiceBtn?.setAttribute('aria-label', state.voiceSessionActive ? 'Turn off voice control' : 'Turn on voice control');
+  if (elements.voiceBtn) elements.voiceBtn.title = state.voiceSessionActive ? 'Turn off voice control' : 'Turn on voice control';
 }
 
 function showVoiceProgress(title, message, kind = 'working', heard = lastVoiceTranscript) {
@@ -127,7 +129,7 @@ function showVoiceProgress(title, message, kind = 'working', heard = lastVoiceTr
   if (!elements.voiceProgressDialog.open) elements.voiceProgressDialog.showModal();
 }
 
-function finishVoiceProgress(delay = 1800) {
+function finishVoiceProgress(delay = 3500) {
   clearTimeout(voiceProgressTimer);
   voiceProgressTimer = setTimeout(() => {
     if (elements.voiceProgressDialog?.open) elements.voiceProgressDialog.close();
@@ -389,7 +391,23 @@ function parseIsoDuration(duration) {
   return h * 3600 + m * 60 + s;
 }
 
-async function performNativeYoutubeSearch(query) {
+async function fetchOnlineJson(url, label) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || `${label} failed (HTTP ${response.status}).`);
+    return data;
+  } catch (error) {
+    if (error?.name === 'AbortError') throw new Error(`${label} timed out after 12 seconds. Check your connection and try again.`);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function performNativeYoutubeSearch(query, maxResults = 20) {
   const apiKey = window.MONIFY_CONFIG?.youtubeApiKey || localStorage.getItem('youtubeApiKey');
   if (!apiKey) {
     throw new Error('YouTube API key is missing. Set it in config or localStorage.');
@@ -403,13 +421,11 @@ async function performNativeYoutubeSearch(query) {
     q: query,
     part: 'snippet',
     type: 'video',
-    maxResults: '20',
+    maxResults: String(Math.max(1, Math.min(20, maxResults))),
     videoEmbeddable: 'true',
     safeSearch: 'moderate',
   });
-  const searchRes = await fetch(`${YOUTUBE_API_BASE}/search?${searchParams.toString()}`);
-  const searchData = await searchRes.json();
-  if (!searchRes.ok) throw new Error(searchData.error?.message || 'YT Search failed');
+  const searchData = await fetchOnlineJson(`${YOUTUBE_API_BASE}/search?${searchParams.toString()}`, 'YouTube search');
 
   const videoIds = (searchData.items || []).map(i => i.id?.videoId).filter(Boolean);
   if (!videoIds.length) return [];
@@ -421,9 +437,7 @@ async function performNativeYoutubeSearch(query) {
     part: 'contentDetails,snippet',
     maxResults: String(videoIds.length),
   });
-  const detailsRes = await fetch(`${YOUTUBE_API_BASE}/videos?${detailsParams.toString()}`);
-  const detailsData = await detailsRes.json();
-  if (!detailsRes.ok) throw new Error(detailsData.error?.message || 'YT Details failed');
+  const detailsData = await fetchOnlineJson(`${YOUTUBE_API_BASE}/videos?${detailsParams.toString()}`, 'YouTube video details');
 
   return (detailsData.items || []).map((item) => {
     const durationSeconds = parseIsoDuration(item.contentDetails?.duration || '');
@@ -465,14 +479,9 @@ async function searchVideos(query, options = {}) {
   let rawResults = [];
 
   if (window.Capacitor?.isNativePlatform?.()) {
-    rawResults = await performNativeYoutubeSearch(query);
+    rawResults = await performNativeYoutubeSearch(query, options.limit || 20);
   } else {
-    const response = await fetch(`${getApiBaseUrl()}/api/search?q=${encodeURIComponent(query)}&minDuration=${AppConfig.minDuration}`);
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.error || 'Search failed.');
-    }
+    const data = await fetchOnlineJson(`${getApiBaseUrl()}/api/search?q=${encodeURIComponent(query)}&minDuration=${AppConfig.minDuration}`, 'Online search');
     rawResults = data.results || [];
   }
 
@@ -608,7 +617,7 @@ function normalizeYoutubeUrl(videoUrl) {
 
 function shouldRetryNativeResolve(error) {
   const message = String(error?.message || error || '').toLowerCase();
-  return message.includes('no audio streams found') || message.includes('page needs to be reloaded');
+  return message.includes('page needs to be reloaded');
 }
 
 function wait(ms) {
@@ -929,7 +938,7 @@ async function handleVoiceCommand(command) {
     setVoiceStatus(`Searching online for “${parsed.query}”…`, 'working');
     showVoiceProgress('Searching online', parsed.query, 'working');
     logVoiceActivity('online_search', `Searching online for “${parsed.query}”`);
-    const results = await searchVideos(parsed.query, { label: 'Voice search' });
+    const results = await searchVideos(parsed.query, { label: 'Voice search', limit: 5 });
     if (!results.length) {
       setPlayerStatus(`No playable results found for “${parsed.query}”.`);
       setVoiceStatus('No playable result found', 'warning');
@@ -938,7 +947,9 @@ async function handleVoiceCommand(command) {
       return;
     }
     state.queue = results;
-    const first = await window.MusicJPVoice.findFirstPlayable(results, async (result) => {
+    const candidates = results.slice(0, 2);
+    const first = await window.MusicJPVoice.findFirstPlayable(candidates, async (result, index) => {
+      showVoiceProgress('Checking playback', `Trying result ${index + 1} of ${candidates.length}: ${result.title}`, 'working', command);
       try {
         result._voiceStreamUrl = await resolveStreamUrl(result.url);
         return true;
@@ -946,7 +957,7 @@ async function handleVoiceCommand(command) {
         console.warn('Skipping unplayable voice search result:', result.title, error);
         return false;
       }
-    });
+    }, 2);
     if (!first) {
       setPlayerStatus(`No playable result found for “${parsed.query}”.`);
       setVoiceStatus('No playable result found', 'warning');
@@ -977,6 +988,11 @@ async function startVoiceInput() {
         if (!permission.microphone) {
           setVoiceStatus('Microphone permission is needed for voice commands.', 'error');
           logVoiceActivity('permission_denied', 'Microphone permission denied');
+          return;
+        }
+        if (!permission.notifications) {
+          setVoiceStatus('Allow notifications so Android can show when voice listening is active.', 'error');
+          logVoiceActivity('permission_denied', 'Notification permission denied');
           return;
         }
         if (!permission.audio) {
@@ -1417,6 +1433,32 @@ if (voicePlugin?.addListener) {
   }).catch((error) => console.warn('Could not read Assistant request:', error));
 }
 
+async function initializeAlwaysOnVoice() {
+  const plugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
+  if (!plugin) return;
+  const permissionPrompted = localStorage.getItem('musicjpVoicePermissionsRequested') === 'true';
+  if (!permissionPrompted) {
+    localStorage.setItem('musicjpVoicePermissionsRequested', 'true');
+    await startVoiceInput();
+    return;
+  }
+  try {
+    const permission = await plugin.checkVoicePermissions();
+    if (!permission.microphone || !permission.notifications) {
+      setVoiceStatus('Enable microphone and notification access to keep MusicJP voice control on.', 'warning');
+      return;
+    }
+    await plugin.startSession();
+    state.voiceSessionActive = true;
+    setVoiceStatus('Listening for MusicJP', 'listening');
+    logVoiceActivity('session_started', 'Voice control resumed automatically');
+  } catch (error) {
+    state.voiceSessionActive = false;
+    setVoiceStatus(error?.message || 'Voice control could not start.', 'error');
+    logVoiceActivity('error', error?.message || 'Automatic voice startup failed');
+  }
+}
+
 const downloadsView = document.getElementById('downloads-view');
 const downloadsTrigger = document.getElementById('downloads-trigger');
 const downloadsBackBtn = document.getElementById('downloads-back-btn');
@@ -1591,6 +1633,7 @@ downloadsNextPage?.addEventListener('click', () => {
 selectVideo(AppConfig.defaultSong, { keepSearchOpen: true });
 preloadTrending();
 updateProgressUi(0);
+initializeAlwaysOnVoice();
 
 
 

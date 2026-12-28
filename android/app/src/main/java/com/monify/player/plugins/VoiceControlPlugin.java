@@ -6,8 +6,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.Log;
 
 import androidx.core.content.ContextCompat;
@@ -26,11 +24,11 @@ import com.monify.player.MainActivity;
 @CapacitorPlugin(name = "VoiceControlPlugin", permissions = {
     @Permission(alias = "microphone", strings = {Manifest.permission.RECORD_AUDIO}),
     @Permission(alias = "audio_media", strings = {Manifest.permission.READ_MEDIA_AUDIO}),
-    @Permission(alias = "storage_legacy", strings = {Manifest.permission.READ_EXTERNAL_STORAGE})
+    @Permission(alias = "storage_legacy", strings = {Manifest.permission.READ_EXTERNAL_STORAGE}),
+    @Permission(alias = "notifications", strings = {Manifest.permission.POST_NOTIFICATIONS})
 })
 public class VoiceControlPlugin extends Plugin {
     private static final String TAG = "MusicJPVoice";
-    private final Handler main = new Handler(Looper.getMainLooper());
     private boolean receiverRegistered;
     private final BroadcastReceiver serviceReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -79,7 +77,7 @@ public class VoiceControlPlugin extends Plugin {
     @PluginMethod public void requestVoicePermissions(PluginCall call) {
         String[] aliases;
         if (Build.VERSION.SDK_INT >= 33) {
-            aliases = new String[] {"microphone", "audio_media"};
+            aliases = new String[] {"microphone", "audio_media", "notifications"};
         } else {
             aliases = new String[] {"microphone", "storage_legacy"};
         }
@@ -92,6 +90,19 @@ public class VoiceControlPlugin extends Plugin {
         result.put("audio", Build.VERSION.SDK_INT >= 33
                 ? getPermissionState("audio_media") == PermissionState.GRANTED
                 : getPermissionState("storage_legacy") == PermissionState.GRANTED);
+        result.put("notifications", Build.VERSION.SDK_INT < 33
+                || getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(result);
+    }
+
+    @PluginMethod public void checkVoicePermissions(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("microphone", getPermissionState("microphone") == PermissionState.GRANTED);
+        result.put("audio", Build.VERSION.SDK_INT >= 33
+                ? getPermissionState("audio_media") == PermissionState.GRANTED
+                : getPermissionState("storage_legacy") == PermissionState.GRANTED);
+        result.put("notifications", Build.VERSION.SDK_INT < 33
+                || getPermissionState("notifications") == PermissionState.GRANTED);
         call.resolve(result);
     }
 
@@ -100,9 +111,13 @@ public class VoiceControlPlugin extends Plugin {
             call.reject("Allow microphone access to start voice control.");
             return;
         }
+        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
+            call.reject("Allow notifications so Android can show the active voice-listening control.");
+            return;
+        }
         try {
             Intent intent = new Intent(getContext(), VoiceControlService.class).setAction(VoiceControlService.ACTION_START);
-            getContext().startService(intent);
+            ContextCompat.startForegroundService(getContext(), intent);
             call.resolve();
         } catch (RuntimeException exception) {
             Log.e(TAG, "Unable to start voice foreground service", exception);
@@ -120,22 +135,6 @@ public class VoiceControlPlugin extends Plugin {
         call.resolve();
     }
 
-    private void setServiceForeground(boolean foreground) {
-        Intent intent = new Intent(VoiceControlService.ACTION_SET_FOREGROUND)
-                .setPackage(getContext().getPackageName()).putExtra("foreground", foreground);
-        getContext().sendBroadcast(intent);
-    }
-
-    @Override protected void handleOnPause() {
-        super.handleOnPause();
-        runMain(() -> setServiceForeground(false));
-    }
-
-    @Override protected void handleOnResume() {
-        super.handleOnResume();
-        runMain(() -> setServiceForeground(true));
-    }
-
     @Override protected void handleOnDestroy() {
         if (receiverRegistered) {
             try { getContext().unregisterReceiver(serviceReceiver); }
@@ -143,9 +142,5 @@ public class VoiceControlPlugin extends Plugin {
             receiverRegistered = false;
         }
         super.handleOnDestroy();
-    }
-
-    private void runMain(Runnable runnable) {
-        if (Looper.myLooper() == Looper.getMainLooper()) runnable.run(); else main.post(runnable);
     }
 }
