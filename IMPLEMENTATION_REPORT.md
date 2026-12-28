@@ -1,35 +1,34 @@
 # MusicJP Voice Control Implementation Report
 
-## Architecture review
+## Technical summary
 
-MusicJP is a Capacitor 8 Android app with a vanilla JavaScript client and an Express backend. The existing client handled search, local song lists, playback, and recent-song navigation in a WebView. Android already supplied local file listing and NewPipe-based YouTube audio URL extraction through `LocalBackendPlugin`.
+MusicJP uses Capacitor 8, a vanilla JavaScript client, an Express backend, and Android Java plugins. The existing `LocalBackendPlugin` discovers downloaded audio through MediaStore and extracts online audio streams. `MusicPlaybackService` provides background playback, media session integration, audio focus, and notification/lock-screen controls. Voice commands reuse the existing search, stream resolution, local-song and queue functions.
 
-## Changes
+## Changes in this update
 
-- Added a tap-to-listen voice button using Android `SpeechRecognizer` and an in-browser speech API fallback. The app parses local random play, online search, stop, pause, resume, next, and previous commands.
-- Reused the existing search and stream URL resolution code. Online voice search tries results in order and starts the first result for which stream extraction succeeds.
-- Added queue navigation and random local selection. Android local audio discovery now uses MediaStore on Android 10 and newer, with the existing file scan retained for older Android versions.
-- Added an Android foreground media playback service with platform MediaSession, audio focus, progress/seek events, a playback notification, and lock-screen controls. Android playback is native so it can continue while the WebView is backgrounded.
-- Renamed the launcher label to MusicJP and removed the committed YouTube API key from client config.
-- Added GitHub Actions tasks for JS tests, Android unit tests, Android lint, debug APK creation, signature/package verification, and a 30-day downloadable APK artifact.
+- Replaced the unsafe speech recognition bridge with main-thread `SpeechRecognizer` lifecycle management. Calls that can fail are guarded, failures are logged under `MusicJPVoice`, and errors are reported to the UI instead of escaping as uncaught runtime exceptions.
+- Added a foreground voice session that starts when the app launches (including an Assistant app launch), requests microphone permission when needed, pauses on backgrounding, and resumes when the app returns. Recognition retries use backoff; recognition is not run by a background microphone service.
+- Added a required “MusicJP” activation phrase. A complete phrase and command can be spoken together. A wake-only phrase opens an eight-second window for one command. Commands without activation are ignored; the phrase does not identify the speaker.
+- Recognition waits for JavaScript command handling to finish before starting another recognition request. The microphone button toggles the session. Existing playback and search paths are retained.
+- Expanded parser tests for activation phrase variants and rejecting unprefixed “Stop” and “Next”.
 
-## Assistant and wake word
+## Crash root cause and device evidence
 
-The installed app label is MusicJP, which supports the standard Assistant “open app by name” flow. Google has deprecated App Actions for new integrations. A third-party app cannot register “Hey MusicJP” as a device wake word. MusicJP therefore listens only after a user taps its microphone button; Android may use its configured speech recognition provider for that single recognition session.
+The OnePlus 10R logcat confirmed the cause. The old APK called `SpeechRecognizer.createSpeechRecognizer()` from the `CapacitorPlugins` HandlerThread. Android threw `RuntimeException: SpeechRecognizer should be used only from the application's main thread`. It propagated through `VoiceControlPlugin.beginRecognition()` and `listen()`, then Capacitor's reflection invocation; Android force-finished `MainActivity`. There was no explicit activity finish/minimize call. The new implementation moves recognizer setup, start, cancel, and destroy onto the main looper and catches runtime failures. This addresses the observed crash path. The replacement APK still needs to be built and exercised on the phone.
+
+## Assistant and wake phrase limitations
+
+The launcher label is MusicJP, allowing Android Assistant to open the app by name when Assistant recognizes it. The app then starts its foreground recognition session, subject to the first-time microphone permission prompt. A third-party app cannot register a custom system wake word such as “Hey MusicJP”. Continuous recognition is limited to the foreground. Music playback can continue while locked via the existing media service; voice recognition pauses while the app is backgrounded/locked and resumes on return. An activation phrase is not speaker verification.
 
 ## Validation
 
-- `npm test`: passed, 4 tests covering command parsing, random choice, queue wraparound, and first playable result selection.
-- `node --check client/assets/app.js` and `node --check client/assets/voice-commands.js`: passed.
+- `npm test`: passed, 4 tests (activation/parser, random selection, queue wraparound, first playable online result).
+- `node --check client/assets/app.js`: passed.
+- `node --check client/assets/voice-commands.js`: passed.
 - `git diff --check`: passed.
-- GitHub Actions run [52313372762](https://github.com/JAYAPRAKASHMM/music_app/actions/runs/52313372762): passed `testDebugUnitTest`, `lintDebug`, `assembleDebug`, APK signature verification, and artifact upload. Lint reported no new issues; six findings from the Capacitor dependency's own lint baseline were filtered.
-- APK metadata verified by `aapt`: package `com.monify.player`, version `1.0` (version code `1`). `apksigner` verified the debug APK with APK Signature Scheme v2. The uploaded artifact is `musicjp-debug-apk` (about 6.8 MB).
-- Gradle was not run locally. Java 21 was installed, but the Gradle distribution download timed out in this environment; the successful GitHub runner performed the Android checks and APK build.
-- No OnePlus 10R was connected, so microphone, MediaStore, screen-lock playback, notification controls, and Assistant launch still need device verification.
-- No OnePlus 10R was connected, so microphone, MediaStore, screen-lock playback, notification controls, and Assistant launch need device verification.
+- Android Gradle tests, lint, APK build, package metadata and artifact upload: pending for this update; no local Android SDK environment is configured.
+- OnePlus 10R physical test: the old APK mic tap reproduced the crash and confirmed the main-thread exception above. New APK permission, recognition, command playback, Assistant launch, and background tests remain pending.
 
-## APK and installation
+## Remaining checks and delivery
 
-The current workflow artifact is named `musicjp-debug-apk` and contains `app-debug.apk`. Download it from the successful [Build Android APK run](https://github.com/JAYAPRAKASHMM/music_app/actions/runs/52313372762) under the **Artifacts** section. This is a debug-signed installable APK, not a release-signed APK. Enable installation from the browser/files app if Android asks, then install it on the OnePlus 10R. Allow microphone, audio, and notification permissions when prompted.
-
-The APK contains no checked-in API key. Native Android search still uses the app's existing device-local YouTube API key setting; the server `.env` key is separate and stays on the server.
+Install the new APK and verify permission denial, “MusicJP, play a song”, “MusicJP, stop”, “MusicJP, next”, rejection of unprefixed commands, speech-provider errors, Assistant launch, and background playback. GitHub Actions runs unit tests, Android lint/build, APK signature and package verification, and uploads `app-debug.apk` as the `musicjp-debug-apk` artifact. The prior APK artifact describes an older implementation and should not be used to verify these changes.

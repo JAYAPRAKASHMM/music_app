@@ -4,21 +4,25 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseVoiceCommand, chooseRandom, adjacent, findFirstPlayable } = require('./voice-commands');
 
-test('parses playback commands and ordinary variations', () => {
+test('requires the MusicJP activation phrase and parses command variations', () => {
   const cases = [
-    ['Play a song', 'playLocalRandom'],
-    ['play something please', 'playLocalRandom'],
-    ['Play from online Daft Punk One More Time', 'playOnline'],
-    ['search online for jazz piano', 'playOnline'],
-    ['Stop the music', 'stop'],
-    ['pause music', 'pause'],
-    ['continue playing', 'resume'],
-    ['skip track', 'next'],
-    ['go back', 'previous'],
+    ['MusicJP, play a song', 'playLocalRandom'],
+    ['Hey Music JP play something please', 'playLocalRandom'],
+    ['MusicJP play from online Daft Punk One More Time', 'playOnline'],
+    ['MusicJP search online for jazz piano', 'playOnline'],
+    ['MusicJP stop the music', 'stop'],
+    ['MusicJP pause music', 'pause'],
+    ['MusicJP continue playing', 'resume'],
+    ['MusicJP skip track', 'next'],
+    ['MusicJP go back', 'previous'],
   ];
   for (const [spoken, expected] of cases) assert.equal(parseVoiceCommand(spoken).type, expected, spoken);
-  assert.equal(parseVoiceCommand('Play from online Daft Punk One More Time').query, 'daft punk one more time');
-  assert.equal(parseVoiceCommand('make me a sandwich').type, 'unknown');
+  assert.equal(parseVoiceCommand('MusicJP play from online Daft Punk One More Time').query, 'daft punk one more time');
+  assert.equal(parseVoiceCommand('Stop').requiresActivation, true);
+  assert.equal(parseVoiceCommand('Next').requiresActivation, true);
+  assert.equal(parseVoiceCommand('MusicJP').type, 'activation');
+  assert.equal(parseVoiceCommand('play a song', { allowUnprefixed: true }).type, 'playLocalRandom');
+  assert.equal(parseVoiceCommand('MusicJP make me a sandwich').type, 'unknown');
 });
 
 test('random local selection handles empty libraries and chooses within bounds', () => {

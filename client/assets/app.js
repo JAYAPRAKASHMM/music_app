@@ -80,6 +80,8 @@ const state = {
   queue: [],
   nativeHasSource: false,
   nativeDurationSeconds: 0,
+  voiceSessionActive: false,
+  voiceWakeArmedUntil: 0,
 };
 
 function hasNativeBackend() {
@@ -724,8 +726,19 @@ async function getDownloadedSongs() {
 }
 
 async function handleVoiceCommand(command) {
-  const parsed = window.MusicJPVoice.parseVoiceCommand(command);
+  const parsed = window.MusicJPVoice.parseVoiceCommand(command, { allowUnprefixed: Date.now() < state.voiceWakeArmedUntil });
   elements.voiceStatus.textContent = `Heard: “${command}”`;
+  if (parsed.requiresActivation) {
+    elements.voiceStatus.textContent = `Heard: “${command}” — say “MusicJP” first.`;
+    return;
+  }
+  if (parsed.type === 'activation') {
+    state.voiceWakeArmedUntil = Date.now() + 8000;
+    elements.voiceStatus.textContent = 'MusicJP heard. Say one command within 8 seconds.';
+    return;
+  }
+  if (!parsed.activated && Date.now() >= state.voiceWakeArmedUntil) return;
+  state.voiceWakeArmedUntil = 0;
   if (parsed.type === 'unknown') {
     setPlayerStatus('Try: play a song, play from online [song], pause, resume, stop, next, or previous.');
     return;
@@ -796,16 +809,21 @@ async function handleVoiceCommand(command) {
 }
 
 async function startVoiceInput() {
-  elements.voiceBtn.disabled = true;
-  elements.voiceStatus.textContent = 'Listening…';
   try {
     const voicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
-    let transcript;
     if (voicePlugin) {
-      const result = await voicePlugin.listen();
-      transcript = result.transcript;
+      if (state.voiceSessionActive) {
+        await voicePlugin.stopSession();
+        state.voiceSessionActive = false;
+        elements.voiceStatus.textContent = 'Voice control stopped.';
+      } else {
+        elements.voiceStatus.textContent = 'Requesting microphone and starting voice control…';
+        await voicePlugin.startSession();
+        state.voiceSessionActive = true;
+      }
     } else if (window.SpeechRecognition || window.webkitSpeechRecognition) {
-      transcript = await new Promise((resolve, reject) => {
+      elements.voiceStatus.textContent = 'Listening for “MusicJP”…';
+      const transcript = await new Promise((resolve, reject) => {
         const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         const recognition = new Recognition();
         recognition.lang = navigator.language || 'en-US';
@@ -813,15 +831,13 @@ async function startVoiceInput() {
         recognition.onerror = (event) => reject(new Error(`Speech recognition failed: ${event.error}`));
         recognition.start();
       });
+      await handleVoiceCommand(transcript);
     } else {
       throw new Error('Voice recognition is unavailable on this device.');
     }
-    await handleVoiceCommand(transcript);
   } catch (error) {
     console.error('Voice command failed:', error);
     elements.voiceStatus.textContent = error.message || 'Voice recognition failed.';
-  } finally {
-    elements.voiceBtn.disabled = false;
   }
 }
 
@@ -1158,6 +1174,31 @@ if (nativePlayback?.addListener) {
       playChosen(chooseAdjacent(-1));
     }
   });
+}
+
+const voicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
+if (voicePlugin?.addListener) {
+  voicePlugin.addListener('voiceResult', ({ transcript }) => {
+    if (!transcript) return;
+    handleVoiceCommand(transcript).catch((error) => {
+      console.error('Voice command execution failed:', error);
+      elements.voiceStatus.textContent = error?.message || 'Voice command failed.';
+    }).finally(() => voicePlugin.continueSession().catch((error) => {
+      console.error('Could not resume voice recognition:', error);
+    }));
+  });
+  voicePlugin.addListener('voiceError', ({ message }) => {
+    elements.voiceStatus.textContent = message || 'Speech recognition encountered an error.';
+  });
+  voicePlugin.addListener('voiceSessionState', ({ state: sessionState, message }) => {
+    state.voiceSessionActive = sessionState !== 'stopped';
+    elements.voiceStatus.textContent = message || elements.voiceStatus.textContent;
+  });
+  // App launch from Assistant and normal launcher launch both enter this foreground activity.
+  // Android may show the microphone permission prompt on first launch.
+  setTimeout(() => {
+    if (!state.voiceSessionActive) startVoiceInput();
+  }, 1500);
 }
 
 const downloadsView = document.getElementById('downloads-view');
