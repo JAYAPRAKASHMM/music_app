@@ -22,11 +22,14 @@ The installed app label is MusicJP, which supports the standard Assistant “ope
 - `npm test`: passed, 4 tests covering command parsing, random choice, queue wraparound, and first playable result selection.
 - `node --check client/assets/app.js` and `node --check client/assets/voice-commands.js`: passed.
 - `git diff --check`: passed.
-- Android Gradle tasks and APK packaging: not run locally. Java 21 was installed, but the Gradle distribution download timed out in this environment. The pushed GitHub Actions workflow runs `testDebugUnitTest`, `lintDebug`, and `assembleDebug`, then verifies and uploads the APK. Its result must be checked after the push; no successful APK is claimed until that workflow finishes green.
+- GitHub Actions run [52313372762](https://github.com/JAYAPRAKASHMM/music_app/actions/runs/52313372762): passed `testDebugUnitTest`, `lintDebug`, `assembleDebug`, APK signature verification, and artifact upload. Lint reported no new issues; six findings from the Capacitor dependency's own lint baseline were filtered.
+- APK metadata verified by `aapt`: package `com.monify.player`, version `1.0` (version code `1`). `apksigner` verified the debug APK with APK Signature Scheme v2. The uploaded artifact is `musicjp-debug-apk` (about 6.8 MB).
+- Gradle was not run locally. Java 21 was installed, but the Gradle distribution download timed out in this environment; the successful GitHub runner performed the Android checks and APK build.
+- No OnePlus 10R was connected, so microphone, MediaStore, screen-lock playback, notification controls, and Assistant launch still need device verification.
 - No OnePlus 10R was connected, so microphone, MediaStore, screen-lock playback, notification controls, and Assistant launch need device verification.
 
 ## APK and installation
 
-The workflow artifact is named `musicjp-debug-apk` and contains `app-debug.apk` when its build and verification steps pass. Download it from the successful **Build Android APK** run under the repository's GitHub Actions tab. This is a debug-signed installable APK, not a release-signed APK. Enable installation from the browser/files app if Android asks, then install it on the OnePlus 10R. Allow microphone, audio, and notification permissions when prompted.
+The current workflow artifact is named `musicjp-debug-apk` and contains `app-debug.apk`. Download it from the successful [Build Android APK run](https://github.com/JAYAPRAKASHMM/music_app/actions/runs/52313372762) under the **Artifacts** section. This is a debug-signed installable APK, not a release-signed APK. Enable installation from the browser/files app if Android asks, then install it on the OnePlus 10R. Allow microphone, audio, and notification permissions when prompted.
 
 The APK contains no checked-in API key. Native Android search still uses the app's existing device-local YouTube API key setting; the server `.env` key is separate and stays on the server.
