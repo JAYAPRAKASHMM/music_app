@@ -81,8 +81,8 @@ const state = {
   nativeHasSource: false,
   nativeDurationSeconds: 0,
   voiceSessionActive: false,
-  voiceWakeArmedUntil: 0,
 };
+const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession(8000);
 
 function hasNativeBackend() {
   return !!window.Capacitor?.Plugins?.LocalBackendPlugin;
@@ -726,19 +726,18 @@ async function getDownloadedSongs() {
 }
 
 async function handleVoiceCommand(command) {
-  const parsed = window.MusicJPVoice.parseVoiceCommand(command, { allowUnprefixed: Date.now() < state.voiceWakeArmedUntil });
+  const decision = voiceCommandSession.accept(command);
+  const parsed = decision.parsed;
   elements.voiceStatus.textContent = `Heard: “${command}”`;
-  if (parsed.requiresActivation) {
+  if (!decision.accepted && decision.requiresActivation) {
     elements.voiceStatus.textContent = `Heard: “${command}” — say “MusicJP” first.`;
     return;
   }
-  if (parsed.type === 'activation') {
-    state.voiceWakeArmedUntil = Date.now() + 8000;
+  if (decision.activated) {
     elements.voiceStatus.textContent = 'MusicJP heard. Say one command within 8 seconds.';
     return;
   }
-  if (!parsed.activated && Date.now() >= state.voiceWakeArmedUntil) return;
-  state.voiceWakeArmedUntil = 0;
+  if (!decision.accepted) return;
   if (parsed.type === 'unknown') {
     setPlayerStatus('Try: play a song, play from online [song], pause, resume, stop, next, or previous.');
     return;

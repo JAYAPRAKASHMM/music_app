@@ -54,5 +54,24 @@
     return null;
   }
 
-  return { parseVoiceCommand, chooseRandom, adjacent, findFirstPlayable };
+  class VoiceCommandSession {
+    constructor(windowMs = 8000) {
+      this.windowMs = windowMs;
+      this.armedUntil = 0;
+    }
+
+    accept(transcript, now = Date.now()) {
+      const parsed = parseVoiceCommand(transcript, { allowUnprefixed: now < this.armedUntil });
+      if (parsed.requiresActivation) return { accepted: false, requiresActivation: true, parsed };
+      if (parsed.type === 'activation') {
+        this.armedUntil = now + this.windowMs;
+        return { accepted: false, activated: true, parsed };
+      }
+      if (!parsed.activated && now >= this.armedUntil) return { accepted: false, parsed };
+      this.armedUntil = 0;
+      return { accepted: true, parsed };
+    }
+  }
+
+  return { parseVoiceCommand, chooseRandom, adjacent, findFirstPlayable, VoiceCommandSession };
 });

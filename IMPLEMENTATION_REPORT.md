@@ -10,7 +10,7 @@ MusicJP uses Capacitor 8, a vanilla JavaScript client, an Express backend, and A
 - Added a foreground voice session that starts when the app launches (including an Assistant app launch), requests microphone permission when needed, pauses on backgrounding, and resumes when the app returns. Recognition retries use backoff; recognition is not run by a background microphone service.
 - Added a required “MusicJP” activation phrase. A complete phrase and command can be spoken together. A wake-only phrase opens an eight-second window for one command. Commands without activation are ignored; the phrase does not identify the speaker.
 - Recognition waits for JavaScript command handling to finish before starting another recognition request. The microphone button toggles the session. Existing playback and search paths are retained.
-- Expanded parser tests for activation phrase variants and rejecting unprefixed “Stop” and “Next”.
+- Expanded parser and session tests for activation phrase variants, rejecting unprefixed “Stop” and “Next”, one command per activation, and wake-window expiry.
 
 ## Crash root cause and device evidence
 
@@ -22,7 +22,7 @@ The launcher label is MusicJP, allowing Android Assistant to open the app by nam
 
 ## Validation
 
-- `npm test`: passed, 4 tests (activation/parser, random selection, queue wraparound, first playable online result).
+- `npm test`: passed, 5 tests (activation/parser, one-command wake session, random selection, queue wraparound, first playable online result).
 - `node --check client/assets/app.js`: passed.
 - `node --check client/assets/voice-commands.js`: passed.
 - `git diff --check`: passed.

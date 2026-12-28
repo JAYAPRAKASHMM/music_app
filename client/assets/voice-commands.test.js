@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseVoiceCommand, chooseRandom, adjacent, findFirstPlayable } = require('./voice-commands');
+const { parseVoiceCommand, chooseRandom, adjacent, findFirstPlayable, VoiceCommandSession } = require('./voice-commands');
 
 test('requires the MusicJP activation phrase and parses command variations', () => {
   const cases = [
@@ -23,6 +23,18 @@ test('requires the MusicJP activation phrase and parses command variations', () 
   assert.equal(parseVoiceCommand('MusicJP').type, 'activation');
   assert.equal(parseVoiceCommand('play a song', { allowUnprefixed: true }).type, 'playLocalRandom');
   assert.equal(parseVoiceCommand('MusicJP make me a sandwich').type, 'unknown');
+});
+
+test('requires activation, accepts one command during the short command window, then rearms', () => {
+  const session = new VoiceCommandSession(8000);
+  assert.equal(session.accept('Stop', 1000).accepted, false);
+  assert.equal(session.accept('MusicJP', 2000).activated, true);
+  const command = session.accept('Next', 9000);
+  assert.equal(command.accepted, true);
+  assert.equal(command.parsed.type, 'next');
+  assert.equal(session.accept('Stop', 9001).accepted, false);
+  session.accept('MusicJP', 10000);
+  assert.equal(session.accept('Stop', 18000).accepted, false);
 });
 
 test('random local selection handles empty libraries and chooses within bounds', () => {
