@@ -24,6 +24,7 @@ import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
 
 import java.io.IOException;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -406,7 +407,13 @@ public class LocalBackendPlugin extends Plugin {
             String responseBody = "";
             if (is != null) {
                 try {
-                    byte[] bytes = is.readAllBytes();
+                    ByteArrayOutputStream response = new ByteArrayOutputStream();
+                    byte[] chunk = new byte[8192];
+                    int count;
+                    while ((count = is.read(chunk)) != -1) {
+                        response.write(chunk, 0, count);
+                    }
+                    byte[] bytes = response.toByteArray();
                     responseBody = new String(bytes, StandardCharsets.UTF_8);
                 } catch (Exception ignored) {
                 } finally {
