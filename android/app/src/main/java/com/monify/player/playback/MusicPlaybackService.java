@@ -44,6 +44,8 @@ public class MusicPlaybackService extends Service {
     private MediaPlayer player;
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
+    private boolean prepared;
+    private boolean resumeOnFocusGain;
     private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
             boolean shouldResume = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && isPlaying();
@@ -61,8 +63,6 @@ public class MusicPlaybackService extends Service {
     private String title = "MusicJP";
     private String artist = "";
     private String mediaUrl = "";
-    private boolean prepared;
-    private boolean resumeOnFocusGain;
 
     private final Runnable progressTask = new Runnable() {
         @Override public void run() {
