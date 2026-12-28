@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/styles.css?v=8">
+  <link rel="stylesheet" href="/assets/styles.css?v=9">
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 
@@ -59,6 +59,7 @@
       <div class="voice-motion" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <h2 id="voice-progress-title">Listening</h2>
       <p id="voice-progress-message">Say “MusicJP” and a command.</p>
+      <p class="voice-heard hidden" id="voice-heard-message" aria-live="polite"></p>
       <button class="voice-activity-open" id="voice-progress-close" type="button">Close</button>
     </dialog>
 
@@ -277,7 +278,7 @@
   <script src="/assets/config.js?v=7"></script>
   <script src="/assets/voice-commands.js?v=6"></script>
   <script src="/assets/voice-activity.js?v=1"></script>
-  <script src="/assets/app.js?v=11"></script>
+  <script src="/assets/app.js?v=12"></script>
 </body>
 
 </html>

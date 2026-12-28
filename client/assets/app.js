@@ -71,6 +71,7 @@ const elements = {
   voiceProgressDialog: document.getElementById('voice-progress-dialog'),
   voiceProgressTitle: document.getElementById('voice-progress-title'),
   voiceProgressMessage: document.getElementById('voice-progress-message'),
+  voiceHeardMessage: document.getElementById('voice-heard-message'),
   voiceProgressCloseBtn: document.getElementById('voice-progress-close'),
   voiceActivityDialog: document.getElementById('voice-activity-dialog'),
   voiceActivityOpenBtn: document.getElementById('voice-activity-open'),
@@ -97,6 +98,7 @@ const state = {
 };
 const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession(8000);
 let voiceProgressTimer = null;
+let lastVoiceTranscript = '';
 window.MusicJPActivity?.list();
 
 function logVoiceActivity(type, message) {
@@ -112,11 +114,15 @@ function setVoiceStatus(message, kind = 'listening') {
   elements.voiceBtn?.setAttribute('aria-pressed', String(state.voiceSessionActive));
 }
 
-function showVoiceProgress(title, message, kind = 'working') {
+function showVoiceProgress(title, message, kind = 'working', heard = lastVoiceTranscript) {
   if (!elements.voiceProgressDialog) return;
   clearTimeout(voiceProgressTimer);
   elements.voiceProgressTitle.textContent = title;
   elements.voiceProgressMessage.textContent = message;
+  if (elements.voiceHeardMessage) {
+    elements.voiceHeardMessage.textContent = heard ? `Heard: “${heard}”` : '';
+    elements.voiceHeardMessage.classList.toggle('hidden', !heard);
+  }
   elements.voiceProgressDialog.dataset.state = kind;
   if (!elements.voiceProgressDialog.open) elements.voiceProgressDialog.showModal();
 }
@@ -829,32 +835,35 @@ function voiceCommandLabel(parsed) {
 }
 
 async function handleVoiceCommand(command) {
+  lastVoiceTranscript = String(command || '').trim();
   const decision = voiceCommandSession.accept(command);
   const parsed = decision.parsed;
   if (!decision.accepted && decision.requiresActivation) {
     setVoiceStatus('Say MusicJP before a command', 'ignored');
-    logVoiceActivity('ignored', 'Speech ignored without the MusicJP activation phrase');
+    showVoiceProgress('Waiting for MusicJP', 'Say “MusicJP” before a command.', 'ignored', command);
+    finishVoiceProgress(2200);
+    logVoiceActivity('ignored', `Heard “${command}” without the MusicJP activation phrase`);
     return;
   }
   if (decision.activated) {
     setVoiceStatus('MusicJP heard · waiting for command', 'awaiting');
-    showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', 'awaiting');
-    logVoiceActivity('wake_detected', 'MusicJP heard; waiting for command');
+    showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', 'awaiting', command);
+    logVoiceActivity('wake_detected', `Heard “${command}”; waiting for command`);
     finishVoiceProgress(8000);
     return;
   }
   if (!decision.accepted) return;
   if (parsed.type === 'unknown') {
     setVoiceStatus('Didn’t recognize that command', 'warning');
-    showVoiceProgress('Command not recognized', 'Say MusicJP, then try one of the commands in the guide.', 'warning');
+    showVoiceProgress('Command not recognized', 'I heard this, but it did not match a command. Try one from the guide.', 'warning', command);
     finishVoiceProgress(2200);
-    logVoiceActivity('unrecognized', 'Command not recognized');
+    logVoiceActivity('unrecognized', `Heard “${command}”; command not recognized`);
     return;
   }
 
   const understood = voiceCommandLabel(parsed);
   setVoiceStatus(`Understood: ${understood}`, 'understood');
-  showVoiceProgress('Understood', understood, 'understood');
+  showVoiceProgress('Understood', understood, 'understood', command);
   logVoiceActivity('command', understood);
 
   if (parsed.type === 'stop') {

@@ -14,6 +14,7 @@ MusicJP uses Capacitor 8, a vanilla JavaScript client, an Express backend, and A
 - While voice control holds transient audio focus for recognition, playback ducks instead of pausing. Other focus losses retain the existing pause behavior. Focus transitions are logged for device diagnosis.
 - Added a compact voice status pill, a lightweight state dialog, a command guide, and a local activity view pruned to the last 72 hours.
 - Search failures now show an actionable YouTube key, quota, or permission message instead of only a generic load error.
+- Voice dialogs and local activity entries include the recognized transcript, so an unrecognized phrase shows what Android heard.
 
 ## RCA and phone log evidence
 
@@ -22,6 +23,10 @@ The earlier microphone crash was confirmed in OnePlus 10R logcat: `SpeechRecogni
 In the latest captured reproduction from the previously installed APK, Android speech recognition repeatedly reported `ERROR_NO_MATCH` for ambient speech. Logcat also showed Google Text-to-Speech transient audio-focus requests while MusicJP repeatedly requested focus. This is consistent with the reported unexpected pause and motivated transient-focus ducking. That capture did not include a recognized command transcript or a focus callback from this revised implementation, so the fix needs another physical-device run.
 
 The reported “Unable to load songs” path is the initial trending search when the Search view opens. On Android, native YouTube search requires a configured YouTube Data API key. The revised UI now surfaces the actual missing-key, quota, or API rejection reason; a valid key and quota are still required for online search.
+
+## YouTube API key status
+
+The current `client/assets/config.js` has an empty key, and the ignored local `api.apikey` file is absent. A previous Git commit (`9c92bec`) did contain a key in the old config, so removing it from current source did not erase it from Git history. The key is not printed or restored here. Treat it as exposed: revoke or rotate it in Google Cloud Console, then enter a new restricted key in MusicJP Config for Android search. Do not reuse the historical key.
 
 ## Validation status
 

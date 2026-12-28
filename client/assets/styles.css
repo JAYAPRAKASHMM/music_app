@@ -465,6 +465,16 @@ img {
   overflow-wrap: anywhere;
 }
 
+.voice-progress-dialog > .voice-heard {
+  margin: 14px 0 18px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-main);
+  font-size: 0.9rem;
+}
+
 .voice-motion {
   display: flex;
   height: 36px;
