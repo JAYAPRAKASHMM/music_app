@@ -19,6 +19,8 @@ The earlier mic crash was confirmed in OnePlus 10R logcat: `SpeechRecognizer.cre
 
 The prior installed APK's logs showed repeated `ERROR_NO_MATCH` for ambient speech and transient audio-focus requests from Google Text-to-Speech. Those logs do not verify the current branch. The updated APK must be installed before validating one-shot mic behavior, Assistant handoff, and screen-off commands.
 
+The GitHub Actions build for commit `209b0b7` exposed a compile error: `Locale` was referenced after its import was removed. The import was restored in commit `3da8879`; the following full Android CI run passed.
+
 ## YouTube API key status
 
 The current `client/assets/config.js` key is empty, and the ignored local `api.apikey` file is absent. A previous Git commit (`9c92bec`) included a key, so it remains in repository history. It is not printed or restored here. Treat it as exposed and revoke or rotate it in Google Cloud Console. Android online search currently needs a new restricted key entered in MusicJP Config. A secure default requires an available backend URL with the key configured server-side; this repository has no deployed backend URL configured for the APK.
@@ -26,8 +28,9 @@ The current `client/assets/config.js` key is empty, and the ignored local `api.a
 ## Validation status
 
 - `npm test`: passed all six parser/queue/activity tests. `node --check` passed for the app, parser, and activity module. AndroidManifest.xml parses as valid XML and `git diff --check` passed.
-- Android Gradle build, lint, APK verification, and physical-device checks are pending. The Android SDK is not installed in this workspace. The GitHub Actions workflow builds and uploads `musicjp-debug-apk` on branch pushes.
-- Google Assistant media integration is implemented in source but not yet verified on the OnePlus 10R. Google phrase matching and lock-screen Assistant availability depend on the Google app and device settings.
+- GitHub Actions run `52340037229` for commit `3da8879` passed Android unit tests, lint, APK assembly, signature/package verification, and artifact upload. It produced the `musicjp-debug-apk` artifact (6.8 MB, 30-day retention).
+- Physical-device checks remain pending. The Android SDK is not installed in this workspace.
+- Google Assistant media integration is implemented and builds, but has not been verified on the OnePlus 10R. Google phrase matching and lock-screen Assistant availability depend on the Google app and device settings.
 - Android package remains `com.monify.player`, version `1.0` (version code `1`).
 
 ## Platform constraints
