@@ -10,7 +10,7 @@ MusicJP is a Capacitor 8 Android music player with a vanilla JavaScript interfac
 
 ## Voice control
 
-After microphone permission is granted, launching MusicJP starts voice recognition. Say “MusicJP, play a song” or say “MusicJP” followed by one command within eight seconds. Commands are “play a song” (random downloaded audio), “play from online [song name]”, “stop”, “pause”, “resume”, “next”, and “previous”. Commands without activation are ignored outside the short command window. The phrase does not identify the speaker.
+After microphone permission is granted, launching MusicJP starts voice recognition. Say the activation phrase and command together, such as “MusicJP, play a song” or “MusicJP, stop”. A standalone activation phrase does not arm later speech; this prevents background noise or unrelated conversation from being treated as a command. Commands are “play a song” (random downloaded audio), “play from online [song name]”, “stop”, “pause”, “resume”, “next”, and “previous”. Commands without the activation phrase are ignored. The phrase does not identify the speaker.
 
 Speech recognition pauses when MusicJP is backgrounded or the screen locks and resumes when the app returns. Music playback can continue through the existing Android media service. No background microphone service is used. The Android launcher label is MusicJP, so Assistant may launch it with “Hey Google, open MusicJP”; the app starts its foreground voice session after launch and permission. A third-party app cannot register “Hey MusicJP” as a system wake word.
 

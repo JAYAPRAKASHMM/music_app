@@ -25,16 +25,17 @@ test('requires the MusicJP activation phrase and parses command variations', () 
   assert.equal(parseVoiceCommand('MusicJP make me a sandwich').type, 'unknown');
 });
 
-test('requires activation, accepts one command during the short command window, then rearms', () => {
-  const session = new VoiceCommandSession(8000);
+test('requires activation and command in the same utterance', () => {
+  const session = new VoiceCommandSession();
   assert.equal(session.accept('Stop', 1000).accepted, false);
   assert.equal(session.accept('MusicJP', 2000).activated, true);
-  const command = session.accept('Next', 9000);
+  const separateCommand = session.accept('Next', 3000);
+  assert.equal(separateCommand.accepted, false);
+  const command = session.accept('MusicJP Next', 9000);
   assert.equal(command.accepted, true);
   assert.equal(command.parsed.type, 'next');
-  assert.equal(session.accept('Stop', 9001).accepted, false);
-  session.accept('MusicJP', 10000);
-  assert.equal(session.accept('Stop', 18000).accepted, false);
+  assert.equal(session.accept('MusicJP stop', 9001).accepted, true);
+  assert.equal(session.accept('background noise', 10000).accepted, false);
 });
 
 test('random local selection handles empty libraries and chooses within bounds', () => {

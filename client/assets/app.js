@@ -82,7 +82,7 @@ const state = {
   nativeDurationSeconds: 0,
   voiceSessionActive: false,
 };
-const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession(8000);
+const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession();
 
 function hasNativeBackend() {
   return !!window.Capacitor?.Plugins?.LocalBackendPlugin;
@@ -734,7 +734,7 @@ async function handleVoiceCommand(command) {
     return;
   }
   if (decision.activated) {
-    elements.voiceStatus.textContent = 'MusicJP heard. Say one command within 8 seconds.';
+    elements.voiceStatus.textContent = 'Say “MusicJP” and the command together.';
     return;
   }
   if (!decision.accepted) return;
