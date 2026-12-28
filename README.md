@@ -8,11 +8,11 @@ MusicJP is a Capacitor 8 Android music player with a vanilla JavaScript interfac
 - `server/` contains Express search, stream, resolve, and download routes. Keep `YOUTUBE_DATA_API_KEY` in the server's local `.env` file.
 - `android/` contains the Capacitor app and Java plugins. `LocalBackendPlugin` discovers audio through MediaStore and extracts YouTube audio URLs. `VoiceControlPlugin` manages Android speech recognition while the app is foregrounded. `MusicPlaybackService` provides media playback, MediaSession, audio focus, notifications, and lock-screen controls.
 
-## Voice control
+## Voice control and Google Assistant
 
-On first launch, MusicJP requests microphone, music-library, and notification permissions. While voice control is enabled, its microphone foreground service keeps listening after the screen locks and shows an ongoing notification with a stop action. Say “MusicJP” and then one command within eight seconds, or say both together. Commands are “play a song” (random downloaded audio), “play from online [song name]”, “stop”, “pause”, “resume”, “next”, and “previous”. Ambient speech and noise without activation are ignored. The activation phrase does not identify the speaker.
+MusicJP does not keep its microphone open in the background. The microphone button starts one foreground recognition request and stops after one result or when MusicJP goes to the background. It requests microphone access when used.
 
-The voice service runs only while the user-enabled voice session is active; turn it off with the mic button or the ongoing notification action. Music playback can continue through the existing Android media service. The Android launcher label is MusicJP, so Assistant may launch it with “Hey Google, open MusicJP”; the app requests permissions and starts voice control after launch. A third-party app cannot register “Hey MusicJP” as a system wake word. Recent activity is stored locally and pruned after three days.
+For hands-free playback, MusicJP exposes an Android media browser service and media session to Google Assistant. Try “Hey Google, play [song] on MusicJP”; Assistant can route search playback into MusicJP and send pause, resume, stop, and skip controls to the active media session. “Hey Google, open MusicJP” launches the app but does not turn on MusicJP's microphone. Assistant phrase matching and lock-screen access depend on Google app and Android settings. Recent voice activity is stored on-device and pruned after three days.
 
 ## Setup and run
 

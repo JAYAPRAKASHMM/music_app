@@ -21,6 +21,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.monify.player.voice.VoiceControlService;
+import com.monify.player.MainActivity;
 
 @CapacitorPlugin(name = "VoiceControlPlugin", permissions = {
     @Permission(alias = "microphone", strings = {Manifest.permission.RECORD_AUDIO}),
@@ -34,6 +35,13 @@ public class VoiceControlPlugin extends Plugin {
     private boolean receiverRegistered;
     private final BroadcastReceiver serviceReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (MainActivity.ACTION_ASSISTANT_REQUEST.equals(intent.getAction())) {
+                JSObject request = new JSObject();
+                request.put("query", intent.getStringExtra(Intent.EXTRA_TEXT));
+                request.put("prepareOnly", intent.getBooleanExtra("prepareOnly", false));
+                notifyListeners("assistantRequest", request);
+                return;
+            }
             JSObject data = new JSObject();
             String event = intent.getStringExtra("event");
             data.put("state", intent.getStringExtra("state"));
@@ -47,21 +55,34 @@ public class VoiceControlPlugin extends Plugin {
 
     @Override public void load() {
         IntentFilter filter = new IntentFilter(VoiceControlService.ACTION_EVENT);
+        filter.addAction(MainActivity.ACTION_ASSISTANT_REQUEST);
         ContextCompat.registerReceiver(getContext(), serviceReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         receiverRegistered = true;
     }
 
-    @PluginMethod public void requestStartupPermissions(PluginCall call) {
+    @PluginMethod public void consumeAssistantRequest(PluginCall call) {
+        Intent intent = getActivity().getIntent();
+        JSObject result = new JSObject();
+        boolean available = MainActivity.isAssistantRequest(intent)
+                && !intent.getBooleanExtra("musicjpAssistantConsumed", false);
+        result.put("available", available);
+        result.put("query", available ? MainActivity.assistantQuery(intent) : "");
+        result.put("prepareOnly", available && MainActivity.ACTION_ASSISTANT_PREPARE.equals(intent.getAction()));
+        if (available) intent.putExtra("musicjpAssistantConsumed", true);
+        call.resolve(result);
+    }
+
+    @PluginMethod public void requestVoicePermissions(PluginCall call) {
         String[] aliases;
         if (Build.VERSION.SDK_INT >= 33) {
             aliases = new String[] {"microphone", "audio_media", "notifications"};
         } else {
             aliases = new String[] {"microphone", "storage_legacy"};
         }
-        requestPermissionForAliases(aliases, call, "startupPermissionsResult");
+        requestPermissionForAliases(aliases, call, "voicePermissionsResult");
     }
 
-    @PermissionCallback private void startupPermissionsResult(PluginCall call) {
+    @PermissionCallback private void voicePermissionsResult(PluginCall call) {
         JSObject result = new JSObject();
         result.put("microphone", getPermissionState("microphone") == PermissionState.GRANTED);
         result.put("audio", Build.VERSION.SDK_INT >= 33
@@ -92,11 +113,6 @@ public class VoiceControlPlugin extends Plugin {
 
     @PluginMethod public void stopSession(PluginCall call) {
         getContext().sendBroadcast(new Intent(VoiceControlService.ACTION_STOP).setPackage(getContext().getPackageName()));
-        call.resolve();
-    }
-
-    @PluginMethod public void continueSession(PluginCall call) {
-        getContext().sendBroadcast(new Intent(VoiceControlService.ACTION_CONTINUE).setPackage(getContext().getPackageName()));
         call.resolve();
     }
 

@@ -973,7 +973,7 @@ async function startVoiceInput() {
         setVoiceStatus('Voice control is off', 'off');
       } else {
         setVoiceStatus('Checking microphone, music and notification permissions…', 'starting');
-        const permission = await voicePlugin.requestStartupPermissions();
+        const permission = await voicePlugin.requestVoicePermissions();
         if (!permission.microphone) {
           setVoiceStatus('Microphone permission is needed for voice commands.', 'error');
           logVoiceActivity('permission_denied', 'Microphone permission denied');
@@ -1374,9 +1374,26 @@ if (voicePlugin?.addListener) {
       showVoiceProgress('Command failed', error?.message || 'Voice command failed.', 'error');
       finishVoiceProgress(2500);
       logVoiceActivity('error', 'Voice command failed');
-    }).finally(() => voicePlugin.continueSession().catch((error) => {
-      console.error('Could not resume voice recognition:', error);
-    }));
+    });
+  });
+  const handleAssistantRequest = async (query, prepareOnly = false) => {
+    if (prepareOnly && query?.trim()) {
+      await searchVideos(query.trim(), { skipRender: true, label: 'Assistant search' });
+      logVoiceActivity('assistant_prepare', `Prepared search for “${query.trim()}”`);
+      return;
+    }
+    const phrase = query?.trim()
+      ? `MusicJP, play from online ${query.trim()}`
+      : 'MusicJP, play a song';
+    await handleVoiceCommand(phrase);
+  };
+  voicePlugin.addListener('assistantRequest', ({ query, prepareOnly }) => {
+    handleAssistantRequest(query, prepareOnly).catch((error) => {
+      console.error('Assistant playback request failed:', error);
+      setVoiceStatus(error?.message || 'Assistant request failed.', 'error');
+      showVoiceProgress('Assistant request failed', error?.message || 'Could not handle the request.', 'error');
+      finishVoiceProgress(2500);
+    });
   });
   voicePlugin.addListener('voiceError', ({ message }) => {
     setVoiceStatus(message || 'Speech recognition encountered an error.', 'error');
@@ -1386,11 +1403,15 @@ if (voicePlugin?.addListener) {
     state.voiceSessionActive = sessionState !== 'stopped';
     if (message) setVoiceStatus(message, sessionState === 'stopped' ? 'off' : 'listening');
   });
-  // App launch from Assistant and normal launcher launch both enter this foreground activity.
-  // Android may show the microphone permission prompt on first launch.
-  setTimeout(() => {
-    if (!state.voiceSessionActive) startVoiceInput();
-  }, 1500);
+  voicePlugin.consumeAssistantRequest().then((request) => {
+    if (request.available) {
+      handleAssistantRequest(request.query, request.prepareOnly).catch((error) => {
+        console.error('Assistant playback request failed:', error);
+        showVoiceProgress('Assistant request failed', error?.message || 'Could not handle the request.', 'error');
+        finishVoiceProgress(2500);
+      });
+    }
+  }).catch((error) => console.warn('Could not read Assistant request:', error));
 }
 
 const downloadsView = document.getElementById('downloads-view');

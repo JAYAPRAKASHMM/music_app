@@ -22,16 +22,13 @@ import android.util.Log;
 import androidx.core.content.ContextCompat;
 import com.monify.player.MainActivity;
 import com.monify.player.R;
-import com.monify.player.playback.MusicPlaybackService;
 
 import java.util.ArrayList;
-import java.util.Locale;
 
 /** User-enabled microphone foreground service; only runs while voice control is enabled. */
 public class VoiceControlService extends Service {
     public static final String ACTION_START = "com.monify.player.voice.START";
     public static final String ACTION_STOP = "com.monify.player.voice.STOP";
-    public static final String ACTION_CONTINUE = "com.monify.player.voice.CONTINUE";
     public static final String ACTION_SET_FOREGROUND = "com.monify.player.voice.SET_FOREGROUND";
     public static final String ACTION_EVENT = "com.monify.player.voice.EVENT";
     private static final String TAG = "MusicJPVoiceService";
@@ -43,18 +40,18 @@ public class VoiceControlService extends Service {
     private boolean appForeground = true;
     private boolean listening;
     private boolean destroyed;
-    private long armedUntil;
-    private int retryCount;
     private long generation;
     private boolean receiverRegistered;
     private final BroadcastReceiver commandReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
             if (ACTION_STOP.equals(action)) stopSession();
-            else if (ACTION_CONTINUE.equals(action)) {
-                if (sessionRequested && !destroyed) scheduleRecognition(500);
-            } else if (ACTION_SET_FOREGROUND.equals(action)) {
+            else if (ACTION_SET_FOREGROUND.equals(action)) {
                 appForeground = intent.getBooleanExtra("foreground", false);
+                if (!appForeground && sessionRequested) {
+                    stopSession();
+                    return;
+                }
                 if (appForeground && sessionRequested && !listening) scheduleRecognition(500);
             }
         }
@@ -64,7 +61,6 @@ public class VoiceControlService extends Service {
         super.onCreate();
         IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_STOP);
-        filter.addAction(ACTION_CONTINUE);
         filter.addAction(ACTION_SET_FOREGROUND);
         ContextCompat.registerReceiver(this, commandReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         receiverRegistered = true;
@@ -82,12 +78,12 @@ public class VoiceControlService extends Service {
             } else {
                 startForeground(6107, buildNotification());
             }
-            emit("state", "listening", "Listening for MusicJP");
+            emit("state", "listening", "Listening for one command");
             scheduleRecognition(250);
         } else if (ACTION_STOP.equals(action)) {
             stopSession();
         }
-        return sessionRequested ? START_STICKY : START_NOT_STICKY;
+        return START_NOT_STICKY;
     }
 
     private void scheduleRecognition(long delayMs) {
@@ -102,7 +98,7 @@ public class VoiceControlService extends Service {
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
                 emit("error", "", "No Android speech recognition service is available");
-                scheduleRecognition(15000);
+                stopSession();
                 return;
             }
             if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(this);
@@ -114,14 +110,13 @@ public class VoiceControlService extends Service {
             request.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             listening = true;
             recognizer.startListening(request);
-            emit("state", "listening", armedUntil > System.currentTimeMillis()
-                    ? "Listening for your command" : "Listening for MusicJP");
+            emit("state", "listening", "Listening for one command");
             Log.i(TAG, "Recognition started; foreground=" + appForeground);
         } catch (RuntimeException exception) {
             listening = false;
             Log.e(TAG, "SpeechRecognizer failed to start", exception);
             emit("error", "", "Voice recognition could not start");
-            scheduleRecognition(Math.min(30000, 1000L << Math.min(retryCount++, 5)));
+            stopSession();
         }
     }
 
@@ -140,8 +135,11 @@ public class VoiceControlService extends Service {
                 if (expected != generation || !sessionRequested) return;
                 listening = false;
                 Log.w(TAG, "Recognition error=" + error);
-                scheduleRecognition(error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-                        ? 900 : Math.min(30000, 1000L << Math.min(retryCount++, 5)));
+                String message = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                        ? "No complete command was heard. Tap the microphone and try again."
+                        : "Speech recognition stopped (Android error " + error + "). Tap the microphone to retry.";
+                emit("error", "", message);
+                stopSession();
             });
         }
         @Override public void onResults(Bundle results) {
@@ -149,51 +147,16 @@ public class VoiceControlService extends Service {
                 if (expected != generation || !sessionRequested) return;
                 listening = false;
                 ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (matches == null || matches.isEmpty()) { scheduleRecognition(900); return; }
-                retryCount = 0;
-                String transcript = matches.get(0);
-                if (!appForeground) {
-                    handleLockedCommand(transcript);
-                    scheduleRecognition(700);
-                } else {
-                    emit("result", transcript, "Heard: \"" + transcript + "\"");
+                if (matches == null || matches.isEmpty()) {
+                    emit("error", "", "No speech was recognized. Tap the microphone and try again.");
+                    stopSession();
+                    return;
                 }
+                String transcript = matches.get(0);
+                if (appForeground) emit("result", transcript, "Heard: \"" + transcript + "\"");
+                stopSession();
             });
         }
-    }
-
-    private void handleLockedCommand(String transcript) {
-        String text = normalize(transcript);
-        boolean activated = text.matches("^(hey )?(musicjp|music jp|music jaypee|music jay pee|music j p)( .*)?$");
-        if (activated) {
-            text = text.replaceFirst("^(hey )?(musicjp|music jp|music jaypee|music jay pee|music j p)\\s*", "").trim();
-            if (text.isEmpty()) {
-                armedUntil = System.currentTimeMillis() + 8000;
-                emit("state", "awaitingCommand", "MusicJP heard. Say your command");
-                return;
-            }
-        } else if (System.currentTimeMillis() < armedUntil) {
-            armedUntil = 0;
-        } else {
-            return;
-        }
-
-        String command = null;
-        if (text.matches("^(stop|stop music|stop the music|stop playback)$")) command = MusicPlaybackService.ACTION_STOP;
-        else if (text.matches("^(pause|pass|boss|pause music|pause the music)$")) command = MusicPlaybackService.ACTION_PAUSE;
-        else if (text.matches("^(resume|resume music|continue|continue playing)$")) command = MusicPlaybackService.ACTION_RESUME;
-        else if (text.matches("^(next|next song|next track|skip|skip song|skip track)$")) command = MusicPlaybackService.ACTION_NEXT;
-        else if (text.matches("^(previous|previous song|previous track|go back|play previous)$")) command = MusicPlaybackService.ACTION_PREVIOUS;
-        if (command != null) {
-            armedUntil = 0;
-            Log.i(TAG, "Locked-screen command accepted: " + command);
-            startService(new Intent(this, MusicPlaybackService.class).setAction(command));
-            emit("state", "done", "Playback command completed");
-        }
-    }
-
-    private String normalize(String input) {
-        return input.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim().replaceAll("\\s+", " ");
     }
 
     private void emit(String event, String transcript, String message) {

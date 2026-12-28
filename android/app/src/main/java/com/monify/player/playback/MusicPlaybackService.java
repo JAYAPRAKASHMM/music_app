@@ -4,9 +4,10 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.app.Service;
+import android.app.SearchManager;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.media.browse.MediaBrowser;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
@@ -15,9 +16,11 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.service.media.MediaBrowserService;
 import android.util.Log;
 
 import com.monify.player.MainActivity;
@@ -25,9 +28,11 @@ import com.monify.player.R;
 import com.monify.player.voice.VoiceControlService;
 
 import java.util.HashMap;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
-public class MusicPlaybackService extends Service {
+public class MusicPlaybackService extends MediaBrowserService {
     public static final String ACTION_PLAY = "com.monify.player.PLAY";
     public static final String ACTION_PAUSE = "com.monify.player.PAUSE";
     public static final String ACTION_RESUME = "com.monify.player.RESUME";
@@ -100,10 +105,73 @@ public class MusicPlaybackService extends Service {
             @Override public void onSkipToNext() { publish("next", isPlaying(), position(), duration()); }
             @Override public void onSkipToPrevious() { publish("previous", isPlaying(), position(), duration()); }
             @Override public void onSeekTo(long pos) { seek((int) pos); }
+            @Override public void onPlayFromSearch(String query, Bundle extras) {
+                forwardAssistantSearch(query, false);
+            }
+            @Override public void onPrepareFromSearch(String query, Bundle extras) { forwardAssistantSearch(query, true); }
         });
         session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        session.setSessionActivity(PendingIntent.getActivity(this, 4107, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         session.setActive(true);
+        setSessionToken(session.getSessionToken());
         publishState(false);
+    }
+
+    private void forwardAssistantSearch(String query, boolean prepareOnly) {
+        Intent open = new Intent(this, MainActivity.class)
+                .setAction(prepareOnly ? MainActivity.ACTION_ASSISTANT_PREPARE : MainActivity.ACTION_ASSISTANT_SEARCH)
+                .putExtra(SearchManager.QUERY, query == null ? "" : query)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent request = PendingIntent.getActivity(this, 4108, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        try { request.send(); }
+        catch (PendingIntent.CanceledException exception) { Log.e(TAG, "Could not forward Assistant search", exception); }
+    }
+
+    @Override public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
+        if (!isGoogleAssistant(clientPackageName)) {
+            Log.i(TAG, "Rejected media browser client " + clientPackageName);
+            return null;
+        }
+        return new BrowserRoot("musicjp_root", null);
+    }
+
+    @Override public void onLoadChildren(String parentId, Result<List<MediaBrowser.MediaItem>> result) {
+        result.sendResult(Collections.emptyList());
+    }
+
+    private boolean isGoogleAssistant(String packageName) {
+        if (!"com.google.android.googlequicksearchbox".equals(packageName)) return false;
+        try {
+            android.content.pm.PackageInfo info;
+            if (Build.VERSION.SDK_INT >= 28) {
+                info = getPackageManager().getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES);
+                android.content.pm.Signature[] signatures = info.signingInfo.hasMultipleSigners()
+                        ? info.signingInfo.getApkContentsSigners() : info.signingInfo.getSigningCertificateHistory();
+                return info.signingInfo != null && hasAssistantSignature(signatures);
+            }
+            info = getPackageManager().getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNATURES);
+            return hasAssistantSignature(info.signatures);
+        } catch (Exception exception) {
+            Log.w(TAG, "Could not verify Google Assistant media browser", exception);
+            return false;
+        }
+    }
+
+    private boolean hasAssistantSignature(android.content.pm.Signature[] signatures) throws Exception {
+        if (signatures == null) return false;
+        java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+        for (android.content.pm.Signature signature : signatures) {
+            byte[] hash = digest.digest(signature.toByteArray());
+            StringBuilder hex = new StringBuilder();
+            for (byte value : hash) hex.append(String.format(java.util.Locale.ROOT, "%02x", value));
+            String value = hex.toString();
+            if ("f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83".equals(value)
+                    || "1975b2f17177bc89a5dff31f9e64a6cae281a53dc1d1d59b1d147fe1c82afa00".equals(value)) return true;
+        }
+        return false;
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -317,7 +385,8 @@ public class MusicPlaybackService extends Service {
         if (session != null) {
             long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                     | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                    | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
+                    | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP
+                    | PlaybackState.ACTION_PLAY_FROM_SEARCH | PlaybackState.ACTION_PREPARE_FROM_SEARCH;
             session.setMetadata(new android.media.MediaMetadata.Builder()
                     .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title)
                     .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, artist)
@@ -357,5 +426,5 @@ public class MusicPlaybackService extends Service {
         super.onDestroy();
     }
 
-    @Override public IBinder onBind(Intent intent) { return null; }
+    @Override public IBinder onBind(Intent intent) { return super.onBind(intent); }
 }
