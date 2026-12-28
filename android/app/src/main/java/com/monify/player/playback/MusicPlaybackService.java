@@ -22,6 +22,7 @@ import android.util.Log;
 
 import com.monify.player.MainActivity;
 import com.monify.player.R;
+import com.monify.player.voice.VoiceControlService;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -46,8 +47,21 @@ public class MusicPlaybackService extends Service {
     private AudioFocusRequest focusRequest;
     private boolean prepared;
     private boolean resumeOnFocusGain;
+    private boolean duckedForVoice;
     private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
+        Log.i(TAG, "Audio focus change=" + change + ", voiceSession=" + VoiceControlService.isVoiceSessionActive()
+                + ", audioMode=" + (audioManager == null ? -1 : audioManager.getMode()));
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            if (VoiceControlService.isVoiceSessionActive() && audioManager != null
+                    && audioManager.getMode() == AudioManager.MODE_NORMAL
+                    && change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                if (player != null) {
+                    player.setVolume(0.12f, 0.12f);
+                    duckedForVoice = true;
+                }
+                Log.i(TAG, "Ducking instead of pausing for voice recognition focus");
+                return;
+            }
             boolean shouldResume = change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT && isPlaying();
             pause();
             resumeOnFocusGain = shouldResume;
@@ -58,6 +72,7 @@ public class MusicPlaybackService extends Service {
             player.setVolume(0.25f, 0.25f);
         } else if (change == AudioManager.AUDIOFOCUS_GAIN && player != null) {
             player.setVolume(1f, 1f);
+            duckedForVoice = false;
         }
     };
     private String title = "MusicJP";

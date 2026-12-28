@@ -67,6 +67,16 @@ const elements = {
   voiceGuideDialog: document.getElementById('voice-guide-dialog'),
   voiceGuideCloseBtn: document.getElementById('voice-guide-close'),
   voiceStatus: document.getElementById('voice-command-status'),
+  voiceStatusMessage: document.getElementById('voice-status-message'),
+  voiceProgressDialog: document.getElementById('voice-progress-dialog'),
+  voiceProgressTitle: document.getElementById('voice-progress-title'),
+  voiceProgressMessage: document.getElementById('voice-progress-message'),
+  voiceProgressCloseBtn: document.getElementById('voice-progress-close'),
+  voiceActivityDialog: document.getElementById('voice-activity-dialog'),
+  voiceActivityOpenBtn: document.getElementById('voice-activity-open'),
+  voiceActivityCloseBtn: document.getElementById('voice-activity-close'),
+  voiceActivityClearBtn: document.getElementById('voice-activity-clear'),
+  voiceActivityList: document.getElementById('voice-activity-list'),
 };
 
 const state = {
@@ -85,7 +95,70 @@ const state = {
   nativeDurationSeconds: 0,
   voiceSessionActive: false,
 };
-const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession();
+const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession(8000);
+let voiceProgressTimer = null;
+window.MusicJPActivity?.list();
+
+function logVoiceActivity(type, message) {
+  try { window.MusicJPActivity?.record(type, message); }
+  catch (error) { console.warn('Could not write local voice activity:', error); }
+}
+
+function setVoiceStatus(message, kind = 'listening') {
+  if (!elements.voiceStatus || !elements.voiceStatusMessage) return;
+  elements.voiceStatusMessage.textContent = message;
+  elements.voiceStatus.dataset.state = kind;
+  elements.voiceStatus.classList.toggle('hidden', kind === 'off');
+  elements.voiceBtn?.setAttribute('aria-pressed', String(state.voiceSessionActive));
+}
+
+function showVoiceProgress(title, message, kind = 'working') {
+  if (!elements.voiceProgressDialog) return;
+  clearTimeout(voiceProgressTimer);
+  elements.voiceProgressTitle.textContent = title;
+  elements.voiceProgressMessage.textContent = message;
+  elements.voiceProgressDialog.dataset.state = kind;
+  if (!elements.voiceProgressDialog.open) elements.voiceProgressDialog.showModal();
+}
+
+function finishVoiceProgress(delay = 1800) {
+  clearTimeout(voiceProgressTimer);
+  voiceProgressTimer = setTimeout(() => {
+    if (elements.voiceProgressDialog?.open) elements.voiceProgressDialog.close();
+  }, delay);
+}
+
+function renderVoiceActivity() {
+  const entries = window.MusicJPActivity?.list() || [];
+  elements.voiceActivityList.replaceChildren();
+  if (!entries.length) {
+    const empty = document.createElement('li');
+    empty.className = 'voice-activity-empty';
+    empty.textContent = 'No voice activity in the last three days.';
+    elements.voiceActivityList.appendChild(empty);
+    return;
+  }
+  let previousDay = '';
+  for (const entry of entries) {
+    if (entry.day !== previousDay) {
+      previousDay = entry.day;
+      const heading = document.createElement('li');
+      heading.className = 'voice-activity-day';
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      heading.textContent = entry.day === today ? 'Today' : entry.day;
+      elements.voiceActivityList.appendChild(heading);
+    }
+    const row = document.createElement('li');
+    const time = document.createElement('time');
+    time.dateTime = new Date(entry.at).toISOString();
+    time.textContent = new Date(entry.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const detail = document.createElement('span');
+    detail.textContent = entry.message;
+    row.append(time, detail);
+    elements.voiceActivityList.appendChild(row);
+  }
+}
 
 function hasNativeBackend() {
   return !!window.Capacitor?.Plugins?.LocalBackendPlugin;
@@ -418,6 +491,24 @@ async function searchVideos(query, options = {}) {
   return results;
 }
 
+function renderSearchError(error) {
+  const rawMessage = String(error?.message || 'Unknown search error');
+  let message = `Online search failed: ${rawMessage}`;
+  if (/api key is missing/i.test(rawMessage)) {
+    message = 'Online search needs a YouTube API key. Go back to the player, open ⋯, then Config, and enter your key.';
+  } else if (/quota|daily limit/i.test(rawMessage)) {
+    message = 'YouTube search quota is exhausted. Try again after the quota resets.';
+  } else if (/403|forbidden/i.test(rawMessage)) {
+    message = 'YouTube rejected the search request. Check the API key and YouTube Data API settings in Config.';
+  }
+  elements.results.replaceChildren();
+  const notice = document.createElement('p');
+  notice.className = 'error-state';
+  notice.textContent = message;
+  elements.results.appendChild(notice);
+  elements.searchCount.textContent = '';
+}
+
 async function preloadTrending() {
   try {
     const cached = localStorage.getItem('monify_trending');
@@ -462,7 +553,7 @@ function showSearchView() {
     label: 'Trending Now',
   }).catch((error) => {
     console.error('Search preload failed:', error);
-    elements.results.innerHTML = '<p class="error-state">Unable to load songs.</p>';
+    renderSearchError(error);
   });
 }
 
@@ -586,6 +677,7 @@ async function startPlayback(resolvedOverride = null) {
     }
     setPlaying(true);
     setPlayerStatus(`Playing ${state.selectedVideo.title}`);
+    logVoiceActivity('playing', `Playing ${state.selectedVideo.title || 'audio'}`);
     return true;
   } catch (error) {
     console.error('Playback failed:', error);
@@ -728,26 +820,48 @@ async function getDownloadedSongs() {
   return response.songs || [];
 }
 
+function voiceCommandLabel(parsed) {
+  if (parsed.type === 'playLocalRandom') return 'Play a random downloaded song';
+  if (parsed.type === 'playOnline') return `Play from online “${parsed.query}”`;
+  if (parsed.type === 'previous') return 'Play the previous song';
+  if (parsed.type === 'next') return 'Play the next song';
+  return `${parsed.type[0].toUpperCase()}${parsed.type.slice(1)} playback`;
+}
+
 async function handleVoiceCommand(command) {
   const decision = voiceCommandSession.accept(command);
   const parsed = decision.parsed;
-  elements.voiceStatus.textContent = `Heard: “${command}”`;
   if (!decision.accepted && decision.requiresActivation) {
-    elements.voiceStatus.textContent = `Heard: “${command}” — say “MusicJP” first.`;
+    setVoiceStatus('Say MusicJP before a command', 'ignored');
+    logVoiceActivity('ignored', 'Speech ignored without the MusicJP activation phrase');
     return;
   }
   if (decision.activated) {
-    elements.voiceStatus.textContent = 'Say “MusicJP” and the command together.';
+    setVoiceStatus('MusicJP heard · waiting for command', 'awaiting');
+    showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', 'awaiting');
+    logVoiceActivity('wake_detected', 'MusicJP heard; waiting for command');
+    finishVoiceProgress(8000);
     return;
   }
   if (!decision.accepted) return;
   if (parsed.type === 'unknown') {
-    setPlayerStatus('Try: play a song, play from online [song], pause, resume, stop, next, or previous.');
+    setVoiceStatus('Didn’t recognize that command', 'warning');
+    showVoiceProgress('Command not recognized', 'Say MusicJP, then try one of the commands in the guide.', 'warning');
+    finishVoiceProgress(2200);
+    logVoiceActivity('unrecognized', 'Command not recognized');
     return;
   }
 
+  const understood = voiceCommandLabel(parsed);
+  setVoiceStatus(`Understood: ${understood}`, 'understood');
+  showVoiceProgress('Understood', understood, 'understood');
+  logVoiceActivity('command', understood);
+
   if (parsed.type === 'stop') {
     stopPlayback();
+    setVoiceStatus('Playback stopped', 'done');
+    showVoiceProgress('Playback stopped', 'You can ask MusicJP to play something.', 'done');
+    finishVoiceProgress();
     return;
   }
   if (parsed.type === 'pause') {
@@ -755,6 +869,9 @@ async function handleVoiceCommand(command) {
     else elements.audio.pause();
     setPlaying(false);
     setPlayerStatus('Paused');
+    setVoiceStatus('Playback paused', 'done');
+    showVoiceProgress('Playback paused', 'Say MusicJP, resume to continue.', 'done');
+    finishVoiceProgress();
     return;
   }
   if (parsed.type === 'resume') {
@@ -764,6 +881,9 @@ async function handleVoiceCommand(command) {
     else if (state.selectedVideo) return startPlayback();
     setPlaying(true);
     setPlayerStatus(state.selectedVideo ? `Playing ${state.selectedVideo.title}` : 'Nothing is queued.');
+    setVoiceStatus('Playback resumed', 'done');
+    showVoiceProgress('Playback resumed', state.selectedVideo?.title || 'Music is playing.', 'done');
+    finishVoiceProgress();
     return;
   }
   if (parsed.type === 'next' || parsed.type === 'previous') {
@@ -772,22 +892,40 @@ async function handleVoiceCommand(command) {
     } else {
       await playChosen(chooseAdjacent(parsed.type === 'next' ? 1 : -1));
     }
+    setVoiceStatus(parsed.type === 'next' ? 'Skipped to next song' : 'Moved to previous song', 'done');
+    showVoiceProgress('Playback updated', parsed.type === 'next' ? 'Playing the next song.' : 'Playing the previous song.', 'done');
+    finishVoiceProgress();
     return;
   }
   if (parsed.type === 'playLocalRandom') {
+    setVoiceStatus('Looking through downloaded songs…', 'working');
+    showVoiceProgress('Finding a download', 'Looking through your music library…', 'working');
+    logVoiceActivity('library_search', 'Searching downloaded songs');
     const songs = await getDownloadedSongs();
     const queue = songs.map(localTrack);
     if (!queue.length) {
       setPlayerStatus('No downloaded songs found in Downloads.');
+      setVoiceStatus('No downloaded songs found', 'warning');
+      showVoiceProgress('No downloads found', 'Download a song or try an online search.', 'warning');
+      finishVoiceProgress(2400);
       return;
     }
     await playChosen(window.MusicJPVoice.chooseRandom(queue), { queue });
+    setVoiceStatus(`Playing ${state.selectedVideo?.title || 'a downloaded song'}`, 'done');
+    showVoiceProgress('Now playing', state.selectedVideo?.title || 'Downloaded song', 'done');
+    finishVoiceProgress();
     return;
   }
   if (parsed.type === 'playOnline') {
+    setVoiceStatus(`Searching online for “${parsed.query}”…`, 'working');
+    showVoiceProgress('Searching online', parsed.query, 'working');
+    logVoiceActivity('online_search', `Searching online for “${parsed.query}”`);
     const results = await searchVideos(parsed.query, { label: 'Voice search' });
     if (!results.length) {
       setPlayerStatus(`No playable results found for “${parsed.query}”.`);
+      setVoiceStatus('No playable result found', 'warning');
+      showVoiceProgress('No playable result', `Couldn’t play “${parsed.query}”.`, 'warning');
+      finishVoiceProgress(2400);
       return;
     }
     state.queue = results;
@@ -802,10 +940,16 @@ async function handleVoiceCommand(command) {
     });
     if (!first) {
       setPlayerStatus(`No playable result found for “${parsed.query}”.`);
+      setVoiceStatus('No playable result found', 'warning');
+      showVoiceProgress('No playable result', `Couldn’t play “${parsed.query}”.`, 'warning');
+      finishVoiceProgress(2400);
       return;
     }
     await selectVideo(first);
     await startPlayback(first._voiceStreamUrl);
+    setVoiceStatus(`Playing ${first.title}`, 'done');
+    showVoiceProgress('Now playing', first.title, 'done');
+    finishVoiceProgress();
     delete first._voiceStreamUrl;
   }
 }
@@ -817,14 +961,31 @@ async function startVoiceInput() {
       if (state.voiceSessionActive) {
         await voicePlugin.stopSession();
         state.voiceSessionActive = false;
-        elements.voiceStatus.textContent = 'Voice control stopped.';
+        setVoiceStatus('Voice control is off', 'off');
       } else {
-        elements.voiceStatus.textContent = 'Requesting microphone and starting voice control…';
+        setVoiceStatus('Checking microphone, music and notification permissions…', 'starting');
+        const permission = await voicePlugin.requestStartupPermissions();
+        if (!permission.microphone) {
+          setVoiceStatus('Microphone permission is needed for voice commands.', 'error');
+          logVoiceActivity('permission_denied', 'Microphone permission denied');
+          return;
+        }
+        if (!permission.notifications) {
+          setVoiceStatus('Allow notifications to keep voice control active with the screen off.', 'error');
+          logVoiceActivity('permission_denied', 'Notification permission denied');
+          return;
+        }
+        if (!permission.audio) {
+          setVoiceStatus('Music library permission is off. Local song commands will not find downloads.', 'warning');
+          logVoiceActivity('permission_denied', 'Music library permission denied');
+        }
         await voicePlugin.startSession();
         state.voiceSessionActive = true;
+        setVoiceStatus('Listening for MusicJP', 'listening');
+        logVoiceActivity('session_started', 'Voice control started');
       }
     } else if (window.SpeechRecognition || window.webkitSpeechRecognition) {
-      elements.voiceStatus.textContent = 'Listening for “MusicJP”…';
+      setVoiceStatus('Listening for MusicJP', 'listening');
       const transcript = await new Promise((resolve, reject) => {
         const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         const recognition = new Recognition();
@@ -839,7 +1000,7 @@ async function startVoiceInput() {
     }
   } catch (error) {
     console.error('Voice command failed:', error);
-    elements.voiceStatus.textContent = error.message || 'Voice recognition failed.';
+    setVoiceStatus(error.message || 'Voice recognition failed.', 'error');
   }
 }
 
@@ -1056,6 +1217,17 @@ elements.voiceGuideCloseBtn?.addEventListener('click', () => elements.voiceGuide
 elements.voiceGuideDialog?.addEventListener('click', (event) => {
   if (event.target === elements.voiceGuideDialog) elements.voiceGuideDialog.close();
 });
+elements.voiceProgressCloseBtn?.addEventListener('click', () => elements.voiceProgressDialog?.close());
+elements.voiceActivityOpenBtn?.addEventListener('click', () => {
+  renderVoiceActivity();
+  elements.voiceGuideDialog?.close();
+  elements.voiceActivityDialog?.showModal();
+});
+elements.voiceActivityCloseBtn?.addEventListener('click', () => elements.voiceActivityDialog?.close());
+elements.voiceActivityClearBtn?.addEventListener('click', () => {
+  window.MusicJPActivity?.clear();
+  renderVoiceActivity();
+});
 elements.downloadBtn.addEventListener('click', downloadSelectedVideo);
 elements.recentBtn?.addEventListener('click', () => {
   elements.playerView.classList.add('hidden');
@@ -1083,7 +1255,7 @@ elements.searchForm.addEventListener('submit', async (event) => {
     await searchVideos(query, { label: 'Search results' });
   } catch (error) {
     console.error('Search failed:', error);
-    elements.results.innerHTML = '<p class="error-state">Error performing search.</p>';
+    renderSearchError(error);
   }
 });
 
@@ -1189,17 +1361,21 @@ if (voicePlugin?.addListener) {
     if (!transcript) return;
     handleVoiceCommand(transcript).catch((error) => {
       console.error('Voice command execution failed:', error);
-      elements.voiceStatus.textContent = error?.message || 'Voice command failed.';
+      setVoiceStatus(error?.message || 'Voice command failed.', 'error');
+      showVoiceProgress('Command failed', error?.message || 'Voice command failed.', 'error');
+      finishVoiceProgress(2500);
+      logVoiceActivity('error', 'Voice command failed');
     }).finally(() => voicePlugin.continueSession().catch((error) => {
       console.error('Could not resume voice recognition:', error);
     }));
   });
   voicePlugin.addListener('voiceError', ({ message }) => {
-    elements.voiceStatus.textContent = message || 'Speech recognition encountered an error.';
+    setVoiceStatus(message || 'Speech recognition encountered an error.', 'error');
+    logVoiceActivity('error', 'Speech recognition encountered an error');
   });
   voicePlugin.addListener('voiceSessionState', ({ state: sessionState, message }) => {
     state.voiceSessionActive = sessionState !== 'stopped';
-    elements.voiceStatus.textContent = message || elements.voiceStatus.textContent;
+    if (message) setVoiceStatus(message, sessionState === 'stopped' ? 'off' : 'listening');
   });
   // App launch from Assistant and normal launcher launch both enter this foreground activity.
   // Android may show the microphone permission prompt on first launch.

@@ -10,9 +10,9 @@ MusicJP is a Capacitor 8 Android music player with a vanilla JavaScript interfac
 
 ## Voice control
 
-After microphone permission is granted, launching MusicJP starts voice recognition. Say the activation phrase and command together, such as “MusicJP, play a song” or “MusicJP, stop”. A standalone activation phrase does not arm later speech; this prevents background noise or unrelated conversation from being treated as a command. Commands are “play a song” (random downloaded audio), “play from online [song name]”, “stop”, “pause”, “resume”, “next”, and “previous”. Commands without the activation phrase are ignored. The phrase does not identify the speaker.
+On first launch, MusicJP requests microphone, music-library, and notification permissions. While voice control is enabled, its microphone foreground service keeps listening after the screen locks and shows an ongoing notification with a stop action. Say “MusicJP” and then one command within eight seconds, or say both together. Commands are “play a song” (random downloaded audio), “play from online [song name]”, “stop”, “pause”, “resume”, “next”, and “previous”. Ambient speech and noise without activation are ignored. The activation phrase does not identify the speaker.
 
-Speech recognition pauses when MusicJP is backgrounded or the screen locks and resumes when the app returns. Music playback can continue through the existing Android media service. No background microphone service is used. The Android launcher label is MusicJP, so Assistant may launch it with “Hey Google, open MusicJP”; the app starts its foreground voice session after launch and permission. A third-party app cannot register “Hey MusicJP” as a system wake word.
+The voice service runs only while the user-enabled voice session is active; turn it off with the mic button or the ongoing notification action. Music playback can continue through the existing Android media service. The Android launcher label is MusicJP, so Assistant may launch it with “Hey Google, open MusicJP”; the app requests permissions and starts voice control after launch. A third-party app cannot register “Hey MusicJP” as a system wake word. Recent activity is stored locally and pruned after three days.
 
 ## Setup and run
 
