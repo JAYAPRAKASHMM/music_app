@@ -10,7 +10,7 @@ MusicJP is a Capacitor 8 Android music player with a vanilla JavaScript interfac
 
 ## Voice control and Google Assistant
 
-MusicJP does not keep its microphone open in the background. The microphone button starts one foreground recognition request and stops after one result or when MusicJP goes to the background. It requests microphone access when used.
+MusicJP does not keep its microphone open in the background. Turn on the mic button to listen while the app is foregrounded; say “MusicJP” and a command, or say the wake phrase followed by one command within eight seconds. It keeps listening between commands and stops when you turn it off or MusicJP goes to the background or the screen locks. Microphone access is requested when you enable it. On-device recognition is used when Android provides it, with the installed Android recognizer as fallback.
 
 For hands-free playback, MusicJP exposes an Android media browser service and media session to Google Assistant. Try “Hey Google, play [song] on MusicJP”; Assistant can route search playback into MusicJP and send pause, resume, stop, and skip controls to the active media session. “Hey Google, open MusicJP” launches the app but does not turn on MusicJP's microphone. Assistant phrase matching and lock-screen access depend on Google app and Android settings. Recent voice activity is stored on-device and pruned after three days.
 

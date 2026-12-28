@@ -26,8 +26,7 @@ import com.monify.player.MainActivity;
 @CapacitorPlugin(name = "VoiceControlPlugin", permissions = {
     @Permission(alias = "microphone", strings = {Manifest.permission.RECORD_AUDIO}),
     @Permission(alias = "audio_media", strings = {Manifest.permission.READ_MEDIA_AUDIO}),
-    @Permission(alias = "storage_legacy", strings = {Manifest.permission.READ_EXTERNAL_STORAGE}),
-    @Permission(alias = "notifications", strings = {Manifest.permission.POST_NOTIFICATIONS})
+    @Permission(alias = "storage_legacy", strings = {Manifest.permission.READ_EXTERNAL_STORAGE})
 })
 public class VoiceControlPlugin extends Plugin {
     private static final String TAG = "MusicJPVoice";
@@ -47,8 +46,13 @@ public class VoiceControlPlugin extends Plugin {
             data.put("state", intent.getStringExtra("state"));
             data.put("message", intent.getStringExtra("message"));
             data.put("transcript", intent.getStringExtra("transcript"));
+            if (intent.hasExtra("errorCode")) data.put("errorCode", intent.getIntExtra("errorCode", -9999));
             if ("result".equals(event)) notifyListeners("voiceResult", data);
-            else if ("error".equals(event)) notifyListeners("voiceError", data);
+            else if ("error".equals(event)) {
+                Log.e(TAG, "Voice service emitted errorCode=" + intent.getIntExtra("errorCode", -9999)
+                        + ", messagePresent=" + (intent.getStringExtra("message") != null));
+                notifyListeners("voiceError", data);
+            }
             else notifyListeners("voiceSessionState", data);
         }
     };
@@ -75,7 +79,7 @@ public class VoiceControlPlugin extends Plugin {
     @PluginMethod public void requestVoicePermissions(PluginCall call) {
         String[] aliases;
         if (Build.VERSION.SDK_INT >= 33) {
-            aliases = new String[] {"microphone", "audio_media", "notifications"};
+            aliases = new String[] {"microphone", "audio_media"};
         } else {
             aliases = new String[] {"microphone", "storage_legacy"};
         }
@@ -88,7 +92,6 @@ public class VoiceControlPlugin extends Plugin {
         result.put("audio", Build.VERSION.SDK_INT >= 33
                 ? getPermissionState("audio_media") == PermissionState.GRANTED
                 : getPermissionState("storage_legacy") == PermissionState.GRANTED);
-        result.put("notifications", Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED);
         call.resolve(result);
     }
 
@@ -97,13 +100,9 @@ public class VoiceControlPlugin extends Plugin {
             call.reject("Allow microphone access to start voice control.");
             return;
         }
-        if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
-            call.reject("Allow notifications so Android can show the active voice-control service.");
-            return;
-        }
         try {
             Intent intent = new Intent(getContext(), VoiceControlService.class).setAction(VoiceControlService.ACTION_START);
-            ContextCompat.startForegroundService(getContext(), intent);
+            getContext().startService(intent);
             call.resolve();
         } catch (RuntimeException exception) {
             Log.e(TAG, "Unable to start voice foreground service", exception);
@@ -113,6 +112,11 @@ public class VoiceControlPlugin extends Plugin {
 
     @PluginMethod public void stopSession(PluginCall call) {
         getContext().sendBroadcast(new Intent(VoiceControlService.ACTION_STOP).setPackage(getContext().getPackageName()));
+        call.resolve();
+    }
+
+    @PluginMethod public void continueSession(PluginCall call) {
+        getContext().sendBroadcast(new Intent(VoiceControlService.ACTION_CONTINUE).setPackage(getContext().getPackageName()));
         call.resolve();
     }
 

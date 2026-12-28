@@ -972,16 +972,11 @@ async function startVoiceInput() {
         state.voiceSessionActive = false;
         setVoiceStatus('Voice control is off', 'off');
       } else {
-        setVoiceStatus('Checking microphone, music and notification permissions…', 'starting');
+        setVoiceStatus('Checking microphone and music permissions…', 'starting');
         const permission = await voicePlugin.requestVoicePermissions();
         if (!permission.microphone) {
           setVoiceStatus('Microphone permission is needed for voice commands.', 'error');
           logVoiceActivity('permission_denied', 'Microphone permission denied');
-          return;
-        }
-        if (!permission.notifications) {
-          setVoiceStatus('Allow notifications to keep voice control active with the screen off.', 'error');
-          logVoiceActivity('permission_denied', 'Notification permission denied');
           return;
         }
         if (!permission.audio) {
@@ -1366,15 +1361,22 @@ if (nativePlayback?.addListener) {
 
 const voicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
 if (voicePlugin?.addListener) {
-  voicePlugin.addListener('voiceResult', ({ transcript }) => {
-    if (!transcript) return;
-    handleVoiceCommand(transcript).catch((error) => {
+  voicePlugin.addListener('voiceResult', async ({ transcript }) => {
+    try {
+      if (transcript) await handleVoiceCommand(transcript);
+    } catch (error) {
       console.error('Voice command execution failed:', error);
       setVoiceStatus(error?.message || 'Voice command failed.', 'error');
       showVoiceProgress('Command failed', error?.message || 'Voice command failed.', 'error');
       finishVoiceProgress(2500);
-      logVoiceActivity('error', 'Voice command failed');
-    });
+      logVoiceActivity('error', error?.message || 'Voice command failed');
+    } finally {
+      try {
+        await voicePlugin.continueSession();
+      } catch (error) {
+        console.error('Could not resume foreground voice recognition:', error);
+      }
+    }
   });
   const handleAssistantRequest = async (query, prepareOnly = false) => {
     if (prepareOnly && query?.trim()) {
@@ -1395,9 +1397,10 @@ if (voicePlugin?.addListener) {
       finishVoiceProgress(2500);
     });
   });
-  voicePlugin.addListener('voiceError', ({ message }) => {
-    setVoiceStatus(message || 'Speech recognition encountered an error.', 'error');
-    logVoiceActivity('error', 'Speech recognition encountered an error');
+  voicePlugin.addListener('voiceError', ({ message, errorCode }) => {
+    const detail = message || `Speech recognition encountered an error${Number.isFinite(errorCode) ? ` (Android ${errorCode})` : ''}.`;
+    setVoiceStatus(detail, 'error');
+    logVoiceActivity('error', detail);
   });
   voicePlugin.addListener('voiceSessionState', ({ state: sessionState, message }) => {
     state.voiceSessionActive = sessionState !== 'stopped';
