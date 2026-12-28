@@ -26,9 +26,10 @@ The launcher label is MusicJP, allowing Android Assistant to open the app by nam
 - `node --check client/assets/app.js`: passed.
 - `node --check client/assets/voice-commands.js`: passed.
 - `git diff --check`: passed.
-- Android Gradle tests, lint, APK build, package metadata and artifact upload: pending for this update; no local Android SDK environment is configured.
-- OnePlus 10R physical test: the old APK mic tap reproduced the crash and confirmed the main-thread exception above. New APK permission, recognition, command playback, Assistant launch, and background tests remain pending.
+- Android Gradle unit tests, lint, APK build, signature/package verification and artifact upload: passed in [GitHub Actions run 52320474677](https://github.com/JAYAPRAKASHMM/music_app/actions/runs/52320474677) for commit `998a9149c47d15f651b93c39a85e1ef5cbc811cb`. The verified app remains package `com.monify.player`, version `1.0` (version code `1`), as configured in Gradle.
+- `npm test`: passed in GitHub Actions (5 tests).
+- OnePlus 10R physical test: the old APK mic tap reproduced the crash and confirmed the main-thread exception above. The new APK has not yet been installed. Its microphone recognition, commands, Assistant launch, and background behavior remain pending device verification.
 
 ## Remaining checks and delivery
 
-Install the new APK and verify permission denial, “MusicJP, play a song”, “MusicJP, stop”, “MusicJP, next”, rejection of unprefixed commands, speech-provider errors, Assistant launch, and background playback. GitHub Actions runs unit tests, Android lint/build, APK signature and package verification, and uploads `app-debug.apk` as the `musicjp-debug-apk` artifact. The prior APK artifact describes an older implementation and should not be used to verify these changes.
+Download the `musicjp-debug-apk` artifact from [run 52320474677](https://github.com/JAYAPRAKASHMM/music_app/actions/runs/52320474677), install it, and verify permission denial, “MusicJP, play a song”, “MusicJP, stop”, “MusicJP, next”, rejection of unprefixed commands, speech-provider errors, Assistant launch, and background playback. The prior APK artifact describes an older implementation and should not be used to verify these changes.
