@@ -166,7 +166,7 @@ public class MusicPlaybackService extends MediaBrowserService {
         for (android.content.pm.Signature signature : signatures) {
             byte[] hash = digest.digest(signature.toByteArray());
             StringBuilder hex = new StringBuilder();
-            for (byte value : hash) hex.append(String.format(java.util.Locale.ROOT, "%02x", value));
+            for (byte value : hash) hex.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
             String value = hex.toString();
             if ("f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83".equals(value)
                     || "1975b2f17177bc89a5dff31f9e64a6cae281a53dc1d1d59b1d147fe1c82afa00".equals(value)) return true;

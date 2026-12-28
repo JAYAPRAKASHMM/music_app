@@ -2,6 +2,7 @@ package com.monify.player;
 
 import android.os.Bundle;
 import android.content.Intent;
+import android.provider.MediaStore;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -29,7 +30,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     public static boolean isAssistantRequest(Intent intent) {
-        return intent != null && (Intent.ACTION_MEDIA_PLAY_FROM_SEARCH.equals(intent.getAction())
+        return intent != null && (MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.equals(intent.getAction())
                 || ACTION_ASSISTANT_SEARCH.equals(intent.getAction())
                 || ACTION_ASSISTANT_PREPARE.equals(intent.getAction()));
     }
