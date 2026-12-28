@@ -10,6 +10,8 @@ const AppConfig = (() => {
   return {
     get defaultSong() { return getSaved().defaultSong || window.MONIFY_CONFIG.defaultSong; },
     set defaultSong(val) { const s = getSaved(); s.defaultSong = val; save(s); },
+    get youtubeApiKey() { return localStorage.getItem('youtubeApiKey') || window.MONIFY_CONFIG.youtubeApiKey || ''; },
+    set youtubeApiKey(val) { localStorage.setItem('youtubeApiKey', val); },
     get trendingQuery() { return getSaved().trendingQuery || window.MONIFY_CONFIG.trendingQuery || 'tamil trending songs'; },
     set trendingQuery(val) { const s = getSaved(); s.trendingQuery = val; save(s); },
     get trendingLimit() { return parseInt(getSaved().trendingLimit || window.MONIFY_CONFIG.trendingLimit || 50, 10); },
@@ -19,6 +21,7 @@ const AppConfig = (() => {
     reset(key) { 
        const s = getSaved(); 
        if (key) { delete s[key]; } else { Object.keys(s).forEach(k => delete s[k]); }
+       if (!key || key === 'youtubeApiKey') localStorage.removeItem('youtubeApiKey');
        save(s); 
     }
   };
@@ -59,6 +62,8 @@ const elements = {
   prevBtn: document.getElementById('prev-btn'),
   nextBtn: document.getElementById('next-btn'),
   recentBtn: document.getElementById('recent-btn'),
+  voiceBtn: document.getElementById('voice-control'),
+  voiceStatus: document.getElementById('voice-command-status'),
 };
 
 const state = {
@@ -72,10 +77,17 @@ const state = {
   activeQueryLabel: 'Results',
   progressLocked: false,
   metadataCache: new Map(),
+  queue: [],
+  nativeHasSource: false,
+  nativeDurationSeconds: 0,
 };
 
 function hasNativeBackend() {
   return !!window.Capacitor?.Plugins?.LocalBackendPlugin;
+}
+
+function getNativePlayback() {
+  return window.Capacitor?.Plugins?.NativePlaybackPlugin || null;
 }
 
 function getApiBaseUrl() {
@@ -93,6 +105,7 @@ function formatTime(seconds) {
 }
 
 function getKnownDuration() {
+  if (state.nativeDurationSeconds > 0) return state.nativeDurationSeconds;
   if (Number.isFinite(elements.audio.duration) && elements.audio.duration > 0) {
     return elements.audio.duration;
   }
@@ -273,6 +286,7 @@ function renderResults(items) {
       <span class="result-play-btn"><i data-lucide="play"></i></span>
     `;
     btn.addEventListener('click', async () => {
+      state.queue = items;
       await selectVideo(item);
       startPlayback();
     });
@@ -531,45 +545,58 @@ async function resolveStreamUrl(videoUrl) {
   return buildMediaUrl('/api/stream');
 }
 
-async function startPlayback() {
+async function startPlayback(resolvedOverride = null) {
   if (!state.selectedVideo) {
     return;
   }
 
 
   setLoading(true);
+  state.nativeDurationSeconds = 0;
   setPlayerStatus('Starting stream...');
 
   try {
     let nextSrc;
     if (state.selectedVideo.isLocalThumb) {
       if (state.selectedVideo.url.startsWith('mock/')) throw new Error('Mock file - wont play in browser');
-      nextSrc = state.selectedVideo.url;
+      nextSrc = state.selectedVideo.nativePath || state.selectedVideo.url;
     } else {
-      nextSrc = await resolveStreamUrl(state.selectedVideo.url);
+      nextSrc = resolvedOverride || await resolveStreamUrl(state.selectedVideo.url);
     }
 
     if (!nextSrc) {
       throw new Error('Received empty stream URL');
     }
 
-    if (elements.audio.src !== nextSrc) {
-      elements.audio.src = nextSrc;
+    if (getNativePlayback()) {
+      await getNativePlayback().play({
+        url: nextSrc,
+        title: state.selectedVideo.title || 'Unknown title',
+        artist: state.selectedVideo.channelTitle || ''
+      });
+      state.nativeHasSource = true;
+    } else {
+      if (elements.audio.src !== nextSrc) elements.audio.src = nextSrc;
+      await elements.audio.play();
     }
-
-    await elements.audio.play();
     setPlaying(true);
     setPlayerStatus(`Playing ${state.selectedVideo.title}`);
+    return true;
   } catch (error) {
     console.error('Playback failed:', error);
-    stopPlayback(true);
-    setPlayerStatus('Playback failed. Try another song.');
+    stopPlayback(true, false);
+    setPlayerStatus(error?.message || 'Playback failed. Try another song.');
+    return false;
   } finally {
     setLoading(false);
   }
 }
 
-function stopPlayback(silent = false) {
+function stopPlayback(silent = false, stopNative = true) {
+  state.nativeHasSource = false;
+  if (stopNative && getNativePlayback()) {
+    getNativePlayback().stop().catch((error) => console.error('Native stop failed:', error));
+  }
   elements.audio.pause();
 
   // CRITICAL FIX: Murder the HTTP connection to prevent server leak
@@ -588,6 +615,19 @@ function stopPlayback(silent = false) {
 
 function togglePlayback() {
   if (!state.selectedVideo) {
+    return;
+  }
+
+  if (getNativePlayback()) {
+    if (!state.isPlaying && !state.nativeHasSource) {
+      startPlayback();
+      return;
+    }
+    const method = state.isPlaying ? 'pause' : 'resume';
+    getNativePlayback()[method]().catch((error) => {
+      console.error(`Native ${method} failed:`, error);
+      setPlayerStatus('Playback control failed.');
+    });
     return;
   }
 
@@ -615,6 +655,7 @@ function togglePlayback() {
 }
 
 function getPlaybackPool() {
+  if (state.queue.length) return state.queue;
   if (state.selectedVideo?.isLocalThumb) {
     if (localDownloadsState.allSongs.length > 0) {
       return localDownloadsState.allSongs.map(song => {
@@ -636,17 +677,7 @@ function getPlaybackPool() {
 
 function chooseAdjacent(direction) {
   const pool = getPlaybackPool();
-  if (!pool.length) {
-    return null;
-  }
-
-  const currentIndex = pool.findIndex((item) => item.id === state.selectedVideo?.id || item.url === state.selectedVideo?.url);
-  if (currentIndex === -1) {
-    return pool[0];
-  }
-
-  const nextIndex = (currentIndex + direction + pool.length) % pool.length;
-  return pool[nextIndex];
+  return window.MusicJPVoice.adjacent(pool, state.selectedVideo, direction);
 }
 
 function chooseRandomTrending() {
@@ -656,20 +687,142 @@ function chooseRandomTrending() {
   }
 
   const candidates = pool.filter((item) => item.id !== state.selectedVideo?.id);
-  if (!candidates.length) {
-    return pool[0];
-  }
-
-  return candidates[Math.floor(Math.random() * candidates.length)];
+  return window.MusicJPVoice.chooseRandom(candidates.length ? candidates : pool);
 }
 
-async function playChosen(video) {
+async function playChosen(video, options = {}) {
   if (!video) {
     return;
   }
 
+  if (options.queue) state.queue = options.queue;
   await selectVideo(video);
-  startPlayback();
+  return startPlayback(options.resolvedUrl || null);
+}
+
+function localTrack(song) {
+  let src = song.path;
+  if (window.Capacitor?.convertFileSrc && (src.startsWith('/') || src.startsWith('file://'))) {
+    src = window.Capacitor.convertFileSrc(src.startsWith('/') ? `file://${src}` : src);
+  }
+  return {
+    id: song.path,
+    title: song.title.replace(/\.[^/.]+$/, ''),
+    channelTitle: 'Local Audio',
+    thumbnail: song.thumbnail || FALLBACK_THUMBNAIL,
+    url: src,
+    nativePath: song.path,
+    durationSeconds: 0,
+    isLocalThumb: true
+  };
+}
+
+async function getDownloadedSongs() {
+  if (!hasNativeBackend()) throw new Error('Downloaded music is available in the Android app.');
+  const response = await window.Capacitor.Plugins.LocalBackendPlugin.getSavedSongs();
+  return response.songs || [];
+}
+
+async function handleVoiceCommand(command) {
+  const parsed = window.MusicJPVoice.parseVoiceCommand(command);
+  elements.voiceStatus.textContent = `Heard: “${command}”`;
+  if (parsed.type === 'unknown') {
+    setPlayerStatus('Try: play a song, play from online [song], pause, resume, stop, next, or previous.');
+    return;
+  }
+
+  if (parsed.type === 'stop') {
+    stopPlayback();
+    return;
+  }
+  if (parsed.type === 'pause') {
+    if (getNativePlayback()) await getNativePlayback().pause();
+    else elements.audio.pause();
+    setPlaying(false);
+    setPlayerStatus('Paused');
+    return;
+  }
+  if (parsed.type === 'resume') {
+    if (getNativePlayback() && !state.nativeHasSource && state.selectedVideo) return startPlayback();
+    if (getNativePlayback()) await getNativePlayback().resume();
+    else if (elements.audio.src) await elements.audio.play();
+    else if (state.selectedVideo) return startPlayback();
+    setPlaying(true);
+    setPlayerStatus(state.selectedVideo ? `Playing ${state.selectedVideo.title}` : 'Nothing is queued.');
+    return;
+  }
+  if (parsed.type === 'next' || parsed.type === 'previous') {
+    if (getNativePlayback()) {
+      await getNativePlayback()[parsed.type]();
+    } else {
+      await playChosen(chooseAdjacent(parsed.type === 'next' ? 1 : -1));
+    }
+    return;
+  }
+  if (parsed.type === 'playLocalRandom') {
+    const songs = await getDownloadedSongs();
+    const queue = songs.map(localTrack);
+    if (!queue.length) {
+      setPlayerStatus('No downloaded songs found in Downloads.');
+      return;
+    }
+    await playChosen(window.MusicJPVoice.chooseRandom(queue), { queue });
+    return;
+  }
+  if (parsed.type === 'playOnline') {
+    const results = await searchVideos(parsed.query, { label: 'Voice search' });
+    if (!results.length) {
+      setPlayerStatus(`No playable results found for “${parsed.query}”.`);
+      return;
+    }
+    state.queue = results;
+    const first = await window.MusicJPVoice.findFirstPlayable(results, async (result) => {
+      try {
+        result._voiceStreamUrl = await resolveStreamUrl(result.url);
+        return true;
+      } catch (error) {
+        console.warn('Skipping unplayable voice search result:', result.title, error);
+        return false;
+      }
+    });
+    if (!first) {
+      setPlayerStatus(`No playable result found for “${parsed.query}”.`);
+      return;
+    }
+    await selectVideo(first);
+    await startPlayback(first._voiceStreamUrl);
+    delete first._voiceStreamUrl;
+  }
+}
+
+async function startVoiceInput() {
+  elements.voiceBtn.disabled = true;
+  elements.voiceStatus.textContent = 'Listening…';
+  try {
+    const voicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
+    let transcript;
+    if (voicePlugin) {
+      const result = await voicePlugin.listen();
+      transcript = result.transcript;
+    } else if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+      transcript = await new Promise((resolve, reject) => {
+        const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const recognition = new Recognition();
+        recognition.lang = navigator.language || 'en-US';
+        recognition.onresult = (event) => resolve(event.results[0][0].transcript);
+        recognition.onerror = (event) => reject(new Error(`Speech recognition failed: ${event.error}`));
+        recognition.start();
+      });
+    } else {
+      throw new Error('Voice recognition is unavailable on this device.');
+    }
+    await handleVoiceCommand(transcript);
+  } catch (error) {
+    console.error('Voice command failed:', error);
+    elements.voiceStatus.textContent = error.message || 'Voice recognition failed.';
+  } finally {
+    elements.voiceBtn.disabled = false;
+  }
 }
 
 async function downloadSelectedVideo() {
@@ -879,6 +1032,7 @@ function showTopToast(msg, duration = 3500) {
 }
 
 elements.playBtn.addEventListener('click', togglePlayback);
+elements.voiceBtn?.addEventListener('click', startVoiceInput);
 elements.downloadBtn.addEventListener('click', downloadSelectedVideo);
 elements.recentBtn?.addEventListener('click', () => {
   elements.playerView.classList.add('hidden');
@@ -886,14 +1040,14 @@ elements.recentBtn?.addEventListener('click', () => {
   state.activeQueryLabel = 'Recently Played';
   renderResults(state.recentlyPlayed);
 });
-elements.prevBtn.addEventListener('click', () => { 
-  if (state.recentlyPlayed.length > 1) {
-    playChosen(state.recentlyPlayed[1]);
-  } else {
-    playChosen(chooseAdjacent(-1));
-  }
+elements.prevBtn.addEventListener('click', () => {
+  if (getNativePlayback()) getNativePlayback().previous().catch((error) => console.error('Previous failed:', error));
+  else playChosen(chooseAdjacent(-1));
 });
-elements.nextBtn.addEventListener('click', () => { playChosen(chooseAdjacent(1)); });
+elements.nextBtn.addEventListener('click', () => {
+  if (getNativePlayback()) getNativePlayback().next().catch((error) => console.error('Next failed:', error));
+  else playChosen(chooseAdjacent(1));
+});
 
 elements.searchForm.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -921,7 +1075,9 @@ elements.progressSlider.addEventListener('input', () => {
 elements.progressSlider.addEventListener('change', () => {
   const duration = getKnownDuration();
   if (duration > 0) {
-    elements.audio.currentTime = (Number(elements.progressSlider.value) / 100) * duration;
+    const target = (Number(elements.progressSlider.value) / 100) * duration;
+    if (getNativePlayback()) getNativePlayback().seek({ position: Math.round(target * 1000) });
+    else elements.audio.currentTime = target;
   }
   state.progressLocked = false;
 });
@@ -957,8 +1113,52 @@ elements.audio.addEventListener('error', (e) => {
 
 elements.audio.addEventListener('ended', () => {
   setPlaying(false);
-  playChosen(chooseRandomTrending());
+  playChosen(chooseAdjacent(1));
 });
+
+function updateNativeProgress(positionMs, durationMs) {
+  const duration = Math.max(0, durationMs / 1000);
+  state.nativeDurationSeconds = duration;
+  const current = Math.max(0, positionMs / 1000);
+  const progress = duration > 0 ? Math.min((current / duration) * 100, 100) : 0;
+  elements.progressSlider.value = progress;
+  elements.progressSlider.style.setProperty('--progress', `${progress}%`);
+  elements.currentTime.textContent = formatTime(current);
+  elements.totalTime.textContent = formatTime(duration);
+}
+
+const nativePlayback = getNativePlayback();
+if (nativePlayback?.addListener) {
+  nativePlayback.addListener('playbackEvent', ({ event, position, duration, error }) => {
+    if (event === 'progress') updateNativeProgress(position, duration);
+    else if (event === 'loading') setLoading(true);
+    else if (event === 'playing') {
+      setLoading(false);
+      setPlaying(true);
+      setPlayerStatus(state.selectedVideo ? `Playing ${state.selectedVideo.title}` : 'Playing');
+    } else if (event === 'paused') {
+      setLoading(false);
+      setPlaying(false);
+      if (state.selectedVideo) setPlayerStatus('Paused');
+    } else if (event === 'stopped') {
+      setLoading(false);
+      setPlaying(false);
+      state.nativeHasSource = false;
+      state.nativeDurationSeconds = 0;
+      updateNativeProgress(0, 0);
+      setPlayerStatus('Ready to play');
+    } else if (event === 'error') {
+      setLoading(false);
+      setPlaying(false);
+      state.nativeHasSource = false;
+      setPlayerStatus(error || 'Playback failed. Try another song.');
+    } else if (event === 'next' || event === 'ended') {
+      playChosen(chooseAdjacent(1));
+    } else if (event === 'previous') {
+      playChosen(chooseAdjacent(-1));
+    }
+  });
+}
 
 const downloadsView = document.getElementById('downloads-view');
 const downloadsTrigger = document.getElementById('downloads-trigger');
@@ -1091,22 +1291,12 @@ async function renderDownloadsPage(page = 1, query = '') {
       <span class="result-play-btn"><i data-lucide="play"></i></span>
     `;
     btn.addEventListener('click', async () => {
-       let src = song.path;
-       if (window.Capacitor?.convertFileSrc) {
-         src = window.Capacitor.convertFileSrc(src.startsWith('/') ? 'file://' + src : src);
-       }
-       const mockVideo = {
-         id: song.path, title: song.title.replace(/\.[^/.]+$/, ''),
-         channelTitle: 'Local Audio', thumbnail: thumb, url: src, durationSeconds: 0,
-         isLocalThumb: thumb.includes('default download thumbnail') || thumb.includes('mock')
-       };
-       await selectVideo(mockVideo, { keepSearchOpen: false });
+       const selected = { ...localTrack(song), thumbnail: thumb };
+       await selectVideo(selected, { keepSearchOpen: false });
        hideDownloadsView();
-       if (src.startsWith('mock/')) { setPlayerStatus('Mock file - wont play in browser'); return; }
-       elements.audio.src = src;
-       elements.audio.play().then(() => {
-         setPlaying(true); setPlayerStatus(`Playing ${mockVideo.title}`);
-       }).catch(e => { console.error(e); setPlayerStatus('Failed to play local file'); });
+       state.queue = localDownloadsState.allSongs.map(localTrack);
+       if (selected.url.startsWith('mock/')) { setPlayerStatus('Mock file - wont play in browser'); return; }
+       await startPlayback();
     });
     downloadsResults.appendChild(btn);
   });

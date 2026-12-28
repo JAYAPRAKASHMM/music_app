@@ -28,6 +28,9 @@
         <i data-lucide="search"></i>
         <span>Search</span>
       </button>
+      <button class="btn-icon" id="voice-control" type="button" title="Voice command" aria-label="Start voice command">
+        <i data-lucide="mic"></i>
+      </button>
     </header>
 
     <section class="player-card">
@@ -114,6 +117,7 @@
         </div>
 
         <p class="status" id="player-status"></p>
+        <p class="status" id="voice-command-status" aria-live="polite"></p>
 
 
       </div>
@@ -229,7 +233,8 @@
   <audio id="audio-player"></audio>
   <input type="hidden" id="url-input">
   <script src="/assets/config.js?v=7"></script>
-  <script src="/assets/app.js?v=7"></script>
+  <script src="/assets/voice-commands.js?v=1"></script>
+  <script src="/assets/app.js?v=8"></script>
 </body>
 
 </html>

@@ -1,92 +1,51 @@
-# Monify
+# MusicJP
 
-Monify is a local music-streaming app that takes a YouTube or YouTube Music URL, extracts the best available audio with `yt-dlp`, transcodes it to MP3 with `ffmpeg`, and streams it directly to the browser without writing media files to disk. It also features a robust offline playback engine via Android Capacitor to play embedded high-resolution local `.mp3` and `.m4a` files.
+MusicJP is a Capacitor Android music player with a vanilla JavaScript interface and an Express backend. It searches YouTube through the configured backend on web, streams audio through the server, and supports Android local downloads and native YouTube stream extraction.
 
-## Project Structure
+## Architecture
 
-```text
-MusicPlayer/
-|- client/
-|  |- assets/
-|  |  |- app.js
-|  |  |- config.js
-|  |  |- disk.svg
-|  |  |- logo.svg
-|  |  `- styles.css
-|  `- index.html
-|- context/
-|- server/
-|  |- src/
-|  |  |- config/
-|  |  |- routes/
-|  |  |- services/
-|  |  |- utils/
-|  |  |- app.js
-|  |  `- index.js
-|  |- package.json
-|  `- package-lock.json
-|- .env.example
-|- ARCHITECTURE_HOTPATH.md
-|- package.json
-`- README.md
+- `client/` contains the player, online search UI, downloads screen, queue behavior, and voice command parser.
+- `server/` contains the Express search, stream, resolve, and download routes. Keep `YOUTUBE_DATA_API_KEY` in the server's local `.env` file.
+- `android/` contains the Capacitor Android app and Java plugins. `LocalBackendPlugin` discovers Downloads audio through Android MediaStore on Android 10+ and extracts YouTube audio URLs. `VoiceControlPlugin` requests a single Android speech recognition session after the user taps the microphone. `MusicPlaybackService` uses a foreground media playback service, platform MediaSession, audio focus, and a media notification.
+
+Playback commands include “play a song” (random downloaded audio), “play from online [song name]”, “stop”, “pause”, “resume”, “next”, and “previous”. The player shows the recognized transcript and reports permission, recognition, search, and playback errors. The microphone is not monitored in the background.
+
+## Google Assistant and wake word
+
+The Android launcher label is MusicJP, so Assistant can launch the installed app by saying “Hey Google, open MusicJP” when Assistant is enabled and recognizes the app name. This is the standard app launch behavior; it does not require an Assistant integration. Google's App Actions are deprecated for new integrations. “Hey MusicJP” cannot be registered as a third-party Android wake word, so voice control starts from the in-app microphone button.
+
+## Setup and run
+
+Install Node.js 20 or later. For backend search, create `server/.env` with:
+
+```env
+YOUTUBE_DATA_API_KEY=your_key
 ```
 
-## Install
+Then run:
 
-From the repository root:
-
-```bash
-npm run install:server
-```
-
-## Environment Setup
-
-Create a local `.env` file from `.env.example` and set your real YouTube Data API key:
-
-```bash
-cp .env.example .env
-```
-
-Windows PowerShell alternative:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Required value:
-
-- `YOUTUBE_DATA_API_KEY`
-
-The app still supports the legacy `api.apikey` file, but `.env` is the preferred setup.
-
-## Run
-
-```bash
+```sh
+npm ci
 npm run dev
 ```
 
-Then open the URL shown in the terminal. If port `3001` is already in use, the server automatically starts on the next available port.
+To build Android, install a JDK compatible with the Android Gradle Plugin and Android SDK platform/build tools configured by the project, then run:
 
-## API Endpoints
+```sh
+cd android
+gradlew.bat assembleDebug
+```
 
-- `GET /api/health`
-- `GET /api/search?q=<query>`
-- `GET /api/resolve?url=<youtube-url>`
-- `GET /api/stream?url=<youtube-url>&quality=<bitrate>`
-- `GET /api/download?url=<youtube-url>&quality=<bitrate>&title=<song-title>`
+The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`. To install it on a OnePlus 10R, enable developer options and USB debugging, connect the phone, and install with `adb install -r app/build/outputs/apk/debug/app-debug.apk` from the `android` directory. Android asks for microphone, audio library, and notification permissions as those features are first used.
 
-Supported quality values:
+The checked-in client config contains no API key. Native Android's existing direct YouTube search accepts a key entered in MusicJP's settings and stores it in app-local storage; do not commit a real key. A backend `.env` key remains server-side.
 
-- `64k`
-- `96k`
-- `128k`
-- `192k`
-- `256k`
-- `320k`
+## Checks
 
-## Notes
+Run the dependency-free voice command and queue tests with:
 
-- Media is streamed through memory pipes; songs are not stored as files by the app.
-- Search results are cached server-side, and the UI preloads a small Tamil trending set for quick discovery.
-- **Offline Mode:** The Android version leverages native Capacitor plugins to scan, extract ID3 format album art, and locally stream native `.mp3` and `.m4a` files directly from the device's Downloads folder without any network API dependencies.
-- If playback fails, check the server terminal first because most failures come from invalid URLs, unavailable videos, missing API keys, or `yt-dlp` extraction issues.
+```sh
+npm test
+```
+
+The Android project also exposes Gradle unit test and lint tasks. Device lock-screen, notification, and Assistant launch behavior should be verified on Android hardware.

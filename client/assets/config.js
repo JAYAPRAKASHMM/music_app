@@ -8,7 +8,7 @@ window.MONIFY_CONFIG = {
     durationSeconds: 120,
     note: 'JP likes this song',
   },
-  youtubeApiKey: 'AIzaSyD6pERa_td4hkBmpuWnxuEBWRIRqOlJIZc', // Populate your API key for native Android searches
+  youtubeApiKey: '', // Configure locally; never package API credentials in the APK.
   trendingQuery: 'tamil trending songs',
   trendingLimit: 50,
   minDurationSeconds: 120,

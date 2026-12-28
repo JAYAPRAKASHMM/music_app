@@ -7,6 +7,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(com.monify.player.plugins.LocalBackendPlugin.class);
+        registerPlugin(com.monify.player.plugins.VoiceControlPlugin.class);
+        registerPlugin(com.monify.player.plugins.NativePlaybackPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

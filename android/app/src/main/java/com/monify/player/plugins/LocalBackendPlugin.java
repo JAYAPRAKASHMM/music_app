@@ -2,8 +2,10 @@ package com.monify.player.plugins;
 
 import android.app.DownloadManager;
 import android.content.Context;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.Log;
 
 import com.getcapacitor.JSObject;
@@ -186,39 +188,38 @@ public class LocalBackendPlugin extends Plugin {
             try {
                 java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                 com.getcapacitor.JSArray results = new com.getcapacitor.JSArray();
-
-                if (dir != null && dir.exists() && dir.isDirectory()) {
-                    java.io.File[] files = dir.listFiles((dir1, name) -> {
-                        String lower = name.toLowerCase(java.util.Locale.US);
-                        return lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".aac") || lower.endsWith(".webm") || lower.endsWith(".opus");
-                    });
-
-                    if (files != null) {
-                        java.util.Arrays.sort(files, (f1, f2) -> Long.compare(f2.lastModified(), f1.lastModified()));
-
-                        for (java.io.File f : files) {
-                            com.getcapacitor.JSObject song = new com.getcapacitor.JSObject();
-                            song.put("title", f.getName());
-                            song.put("path", f.getAbsolutePath());
-                            song.put("lastModified", f.lastModified());
-                            
-                            android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
-                            try {
-                                retriever.setDataSource(f.getAbsolutePath());
-                                byte[] art = retriever.getEmbeddedPicture();
-                                if (art != null) {
-                                    String base64Art = android.util.Base64.encodeToString(art, android.util.Base64.NO_WRAP);
-                                    // Use standard mime types, jpeg is default for id3 apic
-                                    song.put("thumbnail", "data:image/jpeg;base64," + base64Art);
-                                }
-                            } catch (Exception ex) {
-                                Log.w(TAG, "Failed to extract thumbnail for " + f.getName());
-                            } finally {
-                                try { retriever.release(); } catch (Exception ignored) {}
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    Uri collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+                    String[] columns = {
+                            MediaStore.Audio.Media._ID,
+                            MediaStore.Audio.Media.DISPLAY_NAME,
+                            MediaStore.Audio.Media.DATE_MODIFIED,
+                            MediaStore.Audio.Media.RELATIVE_PATH
+                    };
+                    String downloadPrefix = Environment.DIRECTORY_DOWNLOADS + "/%";
+                    try (Cursor cursor = getContext().getContentResolver().query(
+                            collection, columns, MediaStore.Audio.Media.RELATIVE_PATH + " LIKE ?",
+                            new String[]{downloadPrefix}, MediaStore.Audio.Media.DATE_MODIFIED + " DESC")) {
+                        if (cursor != null) {
+                            int idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
+                            int nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME);
+                            int modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED);
+                            while (cursor.moveToNext()) {
+                                long id = cursor.getLong(idColumn);
+                                Uri itemUri = Uri.withAppendedPath(collection, String.valueOf(id));
+                                addSavedSong(results, itemUri, cursor.getString(nameColumn), cursor.getLong(modifiedColumn) * 1000L);
                             }
-
-                            results.put(song);
                         }
+                    }
+                } else if (dir != null && dir.exists() && dir.isDirectory()) {
+                    java.io.File[] files = dir.listFiles((parent, name) -> {
+                        String lower = name.toLowerCase(Locale.US);
+                        return lower.endsWith(".mp3") || lower.endsWith(".m4a") || lower.endsWith(".aac")
+                                || lower.endsWith(".webm") || lower.endsWith(".opus");
+                    });
+                    if (files != null) {
+                        java.util.Arrays.sort(files, (first, second) -> Long.compare(second.lastModified(), first.lastModified()));
+                        for (java.io.File file : files) addSavedSong(results, Uri.fromFile(file), file.getName(), file.lastModified());
                     }
                 }
 
@@ -230,6 +231,24 @@ public class LocalBackendPlugin extends Plugin {
                 call.reject("Failed to read downloads: " + e.getMessage());
             }
         });
+    }
+
+    private void addSavedSong(com.getcapacitor.JSArray results, Uri uri, String title, long lastModified) {
+        com.getcapacitor.JSObject song = new com.getcapacitor.JSObject();
+        song.put("title", title == null ? "Audio" : title);
+        song.put("path", uri.toString());
+        song.put("lastModified", lastModified);
+        android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(getContext(), uri);
+            byte[] art = retriever.getEmbeddedPicture();
+            if (art != null) song.put("thumbnail", "data:image/jpeg;base64," + android.util.Base64.encodeToString(art, android.util.Base64.NO_WRAP));
+        } catch (Exception ex) {
+            Log.w(TAG, "Failed to extract thumbnail for " + title, ex);
+        } finally {
+            try { retriever.release(); } catch (Exception ignored) {}
+        }
+        results.put(song);
     }
 
     private AudioSelection resolvePreferredAudioStream(String videoUrl) throws Exception {
