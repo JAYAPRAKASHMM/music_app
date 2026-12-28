@@ -63,6 +63,9 @@ const elements = {
   nextBtn: document.getElementById('next-btn'),
   recentBtn: document.getElementById('recent-btn'),
   voiceBtn: document.getElementById('voice-control'),
+  voiceGuideBtn: document.getElementById('voice-guide'),
+  voiceGuideDialog: document.getElementById('voice-guide-dialog'),
+  voiceGuideCloseBtn: document.getElementById('voice-guide-close'),
   voiceStatus: document.getElementById('voice-command-status'),
 };
 
@@ -1048,6 +1051,11 @@ function showTopToast(msg, duration = 3500) {
 
 elements.playBtn.addEventListener('click', togglePlayback);
 elements.voiceBtn?.addEventListener('click', startVoiceInput);
+elements.voiceGuideBtn?.addEventListener('click', () => elements.voiceGuideDialog?.showModal());
+elements.voiceGuideCloseBtn?.addEventListener('click', () => elements.voiceGuideDialog?.close());
+elements.voiceGuideDialog?.addEventListener('click', (event) => {
+  if (event.target === elements.voiceGuideDialog) elements.voiceGuideDialog.close();
+});
 elements.downloadBtn.addEventListener('click', downloadSelectedVideo);
 elements.recentBtn?.addEventListener('click', () => {
   elements.playerView.classList.add('hidden');

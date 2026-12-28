@@ -31,7 +31,28 @@
       <button class="btn-icon" id="voice-control" type="button" title="Voice command" aria-label="Start voice command">
         <i data-lucide="mic"></i>
       </button>
+      <button class="btn-icon" id="voice-guide" type="button" title="Voice command guide" aria-label="Show voice commands">
+        <i data-lucide="circle-help"></i>
+      </button>
     </header>
+
+    <dialog class="voice-guide-dialog" id="voice-guide-dialog" aria-labelledby="voice-guide-title">
+      <div class="voice-guide-heading">
+        <h2 id="voice-guide-title">Voice commands</h2>
+        <button class="btn-icon" id="voice-guide-close" type="button" aria-label="Close voice command guide">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <p>Say “MusicJP” and the command together in one phrase:</p>
+      <ul class="voice-command-list">
+        <li><span>Play a random download</span><strong>“MusicJP, play a song”</strong></li>
+        <li><span>Play a song from online</span><strong>“MusicJP, play from online [song name]”</strong></li>
+        <li><span>Pause / resume</span><strong>“MusicJP, pause” / “MusicJP, resume”</strong></li>
+        <li><span>Skip / go back</span><strong>“MusicJP, next” / “MusicJP, previous”</strong></li>
+        <li><span>Stop playback</span><strong>“MusicJP, stop”</strong></li>
+      </ul>
+      <p class="voice-guide-note">Commands spoken without “MusicJP” in the same phrase are ignored.</p>
+    </dialog>
 
     <section class="player-card">
       <div class="quality-anchor" style="display: flex; gap: 12px; align-items: center;">
@@ -234,7 +255,7 @@
   <input type="hidden" id="url-input">
   <script src="/assets/config.js?v=7"></script>
   <script src="/assets/voice-commands.js?v=4"></script>
-  <script src="/assets/app.js?v=9"></script>
+  <script src="/assets/app.js?v=10"></script>
 </body>
 
 </html>

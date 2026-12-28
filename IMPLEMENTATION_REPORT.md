@@ -10,6 +10,7 @@ MusicJP uses Capacitor 8, a vanilla JavaScript client, an Express backend, and A
 - Added a foreground voice session that starts when the app launches (including an Assistant app launch), requests microphone permission when needed, pauses on backgrounding, and resumes when the app returns. Recognition retries use backoff; recognition is not run by a background microphone service.
 - Added a required “MusicJP” activation phrase. The activation phrase and command must be present in the same recognition result. A standalone phrase does not arm later speech. Commands without activation are ignored; the phrase does not identify the speaker.
 - Recognition waits for JavaScript command handling to finish before starting another recognition request. The microphone button toggles the session. Existing playback and search paths are retained.
+- Added a voice command guide beside the microphone button with example phrases and the same-utterance activation rule.
 - Expanded parser and session tests for activation phrase variants, rejecting unprefixed “Stop” and “Next”, and requiring activation and command in the same utterance.
 
 ## Crash root cause and device evidence
