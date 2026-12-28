@@ -5,7 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.Manifest;
-import android.os.Build;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -37,8 +37,7 @@ public class NativePlaybackPlugin extends Plugin {
 
     @Override public void load() {
         IntentFilter filter = new IntentFilter(MusicPlaybackService.EVENT_ACTION);
-        if (Build.VERSION.SDK_INT >= 33) getContext().registerReceiver(mediaReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        else getContext().registerReceiver(mediaReceiver, filter);
+        ContextCompat.registerReceiver(getContext(), mediaReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         receiverRegistered = true;
     }
 
