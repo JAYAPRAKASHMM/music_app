@@ -72,6 +72,7 @@ const state = {
   activeQueryLabel: 'Results',
   progressLocked: false,
   metadataCache: new Map(),
+  queue: [],
 };
 
 function hasNativeBackend() {
@@ -252,6 +253,7 @@ async function selectVideo(video, options = {}) {
 
 function renderResults(items) {
   elements.results.innerHTML = '';
+  state.queue = items;
   elements.searchCount.textContent = `${items.length} songs`;
   elements.resultsLabel.textContent = state.activeQueryLabel;
 
@@ -273,6 +275,7 @@ function renderResults(items) {
       <span class="result-play-btn"><i data-lucide="play"></i></span>
     `;
     btn.addEventListener('click', async () => {
+      state.queue = items;
       await selectVideo(item);
       startPlayback();
     });
@@ -615,6 +618,7 @@ function togglePlayback() {
 }
 
 function getPlaybackPool() {
+  if (state.queue.length) return state.queue;
   if (state.selectedVideo?.isLocalThumb) {
     if (localDownloadsState.allSongs.length > 0) {
       return localDownloadsState.allSongs.map(song => {
@@ -887,11 +891,7 @@ elements.recentBtn?.addEventListener('click', () => {
   renderResults(state.recentlyPlayed);
 });
 elements.prevBtn.addEventListener('click', () => { 
-  if (state.recentlyPlayed.length > 1) {
-    playChosen(state.recentlyPlayed[1]);
-  } else {
-    playChosen(chooseAdjacent(-1));
-  }
+  playChosen(chooseAdjacent(-1));
 });
 elements.nextBtn.addEventListener('click', () => { playChosen(chooseAdjacent(1)); });
 
@@ -957,7 +957,7 @@ elements.audio.addEventListener('error', (e) => {
 
 elements.audio.addEventListener('ended', () => {
   setPlaying(false);
-  playChosen(chooseRandomTrending());
+  playChosen(chooseAdjacent(1));
 });
 
 const downloadsView = document.getElementById('downloads-view');
@@ -1231,6 +1231,16 @@ async function handleVoiceCommand(command) {
       url: src,
       isLocalThumb: true
     };
+    state.queue = songs.map((item) => ({
+      id: item.path,
+      title: String(item.title || 'Downloaded song').replace(/\.[^/.]+$/, ''),
+      channelTitle: 'Local Audio',
+      thumbnail: item.thumbnail || '/assets/logo.svg',
+      url: window.Capacitor?.convertFileSrc
+        ? window.Capacitor.convertFileSrc(item.path.startsWith('/') ? `file://${item.path}` : item.path)
+        : item.path,
+      isLocalThumb: true
+    }));
     await selectVideo(local);
     elements.audio.src = src;
     await elements.audio.play();
@@ -1241,6 +1251,7 @@ async function handleVoiceCommand(command) {
   } else if (parsed.type === 'playOnline') {
     showVoiceProgress('Searching online', parsed.query, command);
     const results = await searchVideos(parsed.query, { limit: 5, label: 'Voice search' });
+    state.queue = results;
     if (!results.length) {
       showVoiceProgress('No playable result', `Could not find "${parsed.query}".`, command);
       closeVoiceProgress(3000);
@@ -1358,6 +1369,16 @@ async function startVoiceRecognition(options = {}) {
       showVoiceProgress('Voice command failed', error?.message || 'Could not complete the command.');
       closeVoiceProgress(3000);
     });
+    setTimeout(() => {
+      const parsed = window.MusicJPVoice.parseVoiceCommand(transcript);
+      if (musicWasPlayingBeforeVoice
+          && elements.audio.paused
+          && parsed.type !== 'pause'
+          && parsed.type !== 'stop') {
+        elements.audio.play().catch(() => {});
+        setPlaying(true);
+      }
+    }, 500);
   };
   recognition.onend = () => {
     voiceControlBtn?.classList.remove('listening');
@@ -1405,16 +1426,28 @@ voiceProgressClose?.addEventListener('click', () => {
 const nativeVoicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
 nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: voiceState, errorCode }) => {
   if (voiceState === 'state') {
+    if (message === 'Listening') {
+      musicWasPlayingBeforeVoice = !elements.audio.paused && !elements.audio.ended;
+      voiceControlBtn?.classList.add('listening');
+    }
     if (voiceState === 'state' && message?.includes('no speech match')) {
       nativeVoiceActive = false;
       voiceControlBtn?.classList.remove('listening');
       showVoiceProgress('No speech detected', 'Tap the mic and try once more.');
       closeVoiceProgress(2200);
+      if (musicWasPlayingBeforeVoice && elements.audio.paused) {
+        elements.audio.play().catch(() => {});
+        setPlaying(true);
+      }
       return;
     }
     if (message === 'Voice listening stopped') {
       nativeVoiceActive = false;
       voiceControlBtn?.classList.remove('listening');
+      if (musicWasPlayingBeforeVoice && elements.audio.paused) {
+        elements.audio.play().catch(() => {});
+        setPlaying(true);
+      }
     }
     return;
   }

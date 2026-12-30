@@ -95,6 +95,7 @@ public class VoiceControlService extends Service {
             listening = true;
             recognizer.startListening(request);
             Log.i(TAG, "Recognition started");
+            emit("state", "", "Listening", -9999);
         } catch (RuntimeException error) {
             listening = false;
             Log.e(TAG, "Recognition start failed", error);
