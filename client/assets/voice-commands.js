@@ -22,10 +22,15 @@
       : { type: 'unknown', activated: false, transcript: original };
 
     const result = (type, extra = {}) => ({ type, activated, transcript: original, ...extra });
-    if (/^(?:play (?:a )?(?:song|track)|play something|play music|play any song)(?: please)?$/.test(text)) return result('playLocalRandom');
+    if (/^(?:(?:please )?play|(?:please )?start)(?: (?:a|the|my|any))?(?: (?:song|track|music|something))?(?: please)?$/.test(text)
+        || /^(?:song|music|random song|random music|play random)(?: please)?$/.test(text)) return result('playLocalRandom');
 
     const online = text.match(/^(?:play from online|play online|search online for|find online)\s+(.+)$/);
     if (online) return result('playOnline', { query: online[1].trim() });
+    const naturalPlay = text.match(/^(?:play|find|search(?: for)?|put on)\s+(?:from\s+(?:the\s+)?internet\s+|online\s+|from\s+online\s+)?(.+)$/);
+    if (naturalPlay && !naturalPlay[1].match(/^(?:a )?(?:song|track|music|something)$/)) {
+      return result('playOnline', { query: naturalPlay[1].trim().replace(/\s+(?:please|now)$/i, '') });
+    }
     if (/^(?:stop|stop music|stop the music|stop playback)$/.test(text)) return result('stop');
     if (/^(?:pause|pass|boss|pause music|pause the music)$/.test(text)) return result('pause');
     if (/^(?:resume|resume music|continue|continue playing|play again)$/.test(text)) return result('resume');

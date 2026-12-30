@@ -18,6 +18,8 @@ const AppConfig = (() => {
     set trendingLimit(val) { const s = getSaved(); s.trendingLimit = val; save(s); },
     get minDuration() { return parseInt(getSaved().minDuration || window.MONIFY_CONFIG.minDurationSeconds || 120, 10); },
     set minDuration(val) { const s = getSaved(); s.minDuration = val; save(s); },
+    get quality() { return getSaved().quality || '128k'; },
+    set quality(val) { const s = getSaved(); s.quality = val; save(s); },
     reset(key) { 
        const s = getSaved(); 
        if (key) { delete s[key]; } else { Object.keys(s).forEach(k => delete s[k]); }
@@ -593,7 +595,7 @@ function buildMediaUrl(endpoint, extraParams = {}) {
   const activeQ = document.querySelector('.qc-btn.active');
   const params = new URLSearchParams({
     url: elements.urlInput.value,
-    quality: activeQ ? activeQ.dataset.val : '128k',
+    quality: activeQ ? activeQ.dataset.val : AppConfig.quality,
     ...extraParams,
   });
 
@@ -1200,6 +1202,11 @@ document.getElementById('open-config-btn')?.addEventListener('click', () => {
   document.getElementById('config-trending-limit').value = AppConfig.trendingLimit;
   document.getElementById('config-default-url').value = AppConfig.defaultSong?.url || '';
   document.getElementById('config-api-key').value = AppConfig.youtubeApiKey || '';
+  const qualitySelect = document.getElementById('config-quality');
+  if (qualitySelect) qualitySelect.value = AppConfig.quality;
+  document.querySelectorAll('.qc-btn').forEach((button) => {
+    button.classList.toggle('active', button.dataset.val === AppConfig.quality);
+  });
   modal.classList.remove('hidden');
   lucide.createIcons();
 });
@@ -1244,6 +1251,7 @@ document.getElementById('save-settings-btn')?.addEventListener('click', async ()
   const rawUrl = document.getElementById('config-default-url').value.trim();
   const apiKeyInput = document.getElementById('config-api-key');
   const apiKey = apiKeyInput.value.trim();
+  const quality = document.getElementById('config-quality')?.value || AppConfig.quality;
   const saveButton = document.getElementById('save-settings-btn');
 
   if (!Number.isFinite(minD) || minD < 0) {
@@ -1269,6 +1277,10 @@ document.getElementById('save-settings-btn')?.addEventListener('click', async ()
     AppConfig.minDuration = minD;
     AppConfig.trendingQuery = tQ;
     AppConfig.trendingLimit = tL;
+    AppConfig.quality = quality;
+    document.querySelectorAll('.qc-btn').forEach((button) => {
+      button.classList.toggle('active', button.dataset.val === quality);
+    });
     if (apiKey) AppConfig.youtubeApiKey = apiKey;
     else AppConfig.reset('youtubeApiKey');
 

@@ -7,6 +7,10 @@ const { parseVoiceCommand, chooseRandom, adjacent, findFirstPlayable, VoiceComma
 test('requires the MusicJP activation phrase and parses command variations', () => {
   const cases = [
     ['MusicJP, play a song', 'playLocalRandom'],
+    ['MusicJP, play song', 'playLocalRandom'],
+    ['MusicJP, play music', 'playLocalRandom'],
+    ['MusicJP, start music', 'playLocalRandom'],
+    ['MusicJP, play Alan Walker Fade', 'playOnline'],
     ['Hey Music JP play something please', 'playLocalRandom'],
     ['MusicJP play from online Daft Punk One More Time', 'playOnline'],
     ['MusicJP search online for jazz piano', 'playOnline'],

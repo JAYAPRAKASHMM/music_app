@@ -265,7 +265,19 @@
           <input id="config-api-key" type="password" placeholder="Enter your YouTube API key" style="width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:var(--bg-main); color:white; font-family:inherit;">
         </div>
 
-        <button id="save-settings-btn" style="background:var(--primary); color:black; border:none; padding:12px; border-radius:8px; font-weight:600; font-size:1rem; cursor:pointer; margin-top:8px;">Save Settings</button>
+        <div>
+          <label style="display:flex; justify-content:space-between; font-size:0.9rem; margin-bottom:6px; color:var(--text-muted);">Audio Quality</label>
+          <select id="config-quality" style="width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:var(--bg-main); color:white; font-family:inherit;">
+            <option value="320k">320k Ultra</option>
+            <option value="256k">256k High</option>
+            <option value="192k">192k Balanced</option>
+            <option value="128k">128k Standard</option>
+            <option value="96k">96k Data Saver</option>
+            <option value="64k">64k Low</option>
+          </select>
+        </div>
+
+        <button id="save-settings-btn" style="position:sticky; bottom:0; z-index:2; background:var(--primary); color:black; border:none; padding:12px; border-radius:8px; font-weight:700; font-size:1rem; cursor:pointer; margin-top:8px; box-shadow:0 -8px 20px rgba(0,0,0,.35);">Save Settings</button>
       </div>
     </div>
   </div>

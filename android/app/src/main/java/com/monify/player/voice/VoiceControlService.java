@@ -49,6 +49,7 @@ public class VoiceControlService extends Service {
     private long generation;
     private boolean receiverRegistered;
     private ToneGenerator wakeTone;
+    private long lastWakeBeepAtMs;
     private final BroadcastReceiver commandReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
@@ -172,7 +173,11 @@ public class VoiceControlService extends Service {
                 retryCount = 0;
                 String transcript = matches.get(0);
                 Log.i(TAG, "Recognition result received; transcript=\"" + transcript + "\"");
-                if (isWakePhrase(transcript)) playWakeBeep();
+                float[] confidenceScores = results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
+                float confidence = confidenceScores != null && confidenceScores.length > 0
+                        ? confidenceScores[0] : -1f;
+                Log.i(TAG, "Recognition confidence=" + confidence);
+                if (isWakePhrase(transcript) && (confidence < 0f || confidence >= 0.75f)) playWakeBeep();
                 emit("result", transcript, "Heard: \"" + transcript + "\"");
                 scheduleRecognition(350);
             });
@@ -229,6 +234,12 @@ public class VoiceControlService extends Service {
 
     private void playWakeBeep() {
         main.post(() -> {
+            long now = System.currentTimeMillis();
+            if (now - lastWakeBeepAtMs < 12000) {
+                Log.i(TAG, "Wake beep suppressed during repeat cooldown");
+                return;
+            }
+            lastWakeBeepAtMs = now;
             try {
                 if (wakeTone != null) {
                     wakeTone.release();
