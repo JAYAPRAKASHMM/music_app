@@ -1155,6 +1155,7 @@ let localSongCacheAt = 0;
 let voiceProgressTimer = null;
 let followUpVoiceListening = false;
 let nativeVoiceActive = false;
+let musicWasPlayingBeforeVoice = false;
 
 function showVoiceProgress(title, message, heard = '') {
   if (!voiceProgressDialog) return;
@@ -1292,6 +1293,7 @@ async function handleVoiceCommand(command) {
 }
 
 async function startVoiceRecognition(options = {}) {
+  musicWasPlayingBeforeVoice = !elements.audio.paused && !elements.audio.ended;
   const nativeVoice = window.Capacitor?.Plugins?.VoiceControlPlugin;
   if (nativeVoice && !options.silentDialog) {
     showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
@@ -1359,9 +1361,17 @@ async function startVoiceRecognition(options = {}) {
   };
   recognition.onend = () => {
     voiceControlBtn?.classList.remove('listening');
+    if (musicWasPlayingBeforeVoice && elements.audio.paused) {
+      elements.audio.play().catch(() => {});
+      setPlaying(true);
+    }
   };
   recognition.onerror = (event) => {
     voiceControlBtn?.classList.remove('listening');
+    if (musicWasPlayingBeforeVoice && elements.audio.paused) {
+      elements.audio.play().catch(() => {});
+      setPlaying(true);
+    }
     showVoiceProgress(
       'Speech recognition stopped',
       event.error === 'not-allowed'
@@ -1383,6 +1393,7 @@ voiceControlBtn?.addEventListener('click', () => {
     showVoiceProgress('Voice control stopped', 'Tap the mic to listen again.');
     closeVoiceProgress(2200);
   } else {
+    musicWasPlayingBeforeVoice = !elements.audio.paused && !elements.audio.ended;
     showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
     startVoiceRecognition();
   }
@@ -1417,6 +1428,12 @@ nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: v
   } else if (voiceState === 'error') {
     showVoiceProgress('Speech recognition stopped', message || `Speech recognition error ${errorCode}`);
     closeVoiceProgress(3500);
+  }
+  if (voiceState === 'state' && message?.includes('Listening stopped')) {
+    if (musicWasPlayingBeforeVoice && elements.audio.paused) {
+      elements.audio.play().catch(() => {});
+      setPlaying(true);
+    }
   }
 });
 
