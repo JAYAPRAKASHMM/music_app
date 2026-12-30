@@ -1281,12 +1281,28 @@ async function handleVoiceCommand(command) {
   }
 }
 
-function startVoiceRecognition() {
+async function startVoiceRecognition() {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     showVoiceProgress('Voice unavailable', 'Android speech recognition is not available in this WebView.');
     closeVoiceProgress(3000);
     return;
+  }
+  if (navigator.mediaDevices?.getUserMedia) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      const denied = error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError';
+      showVoiceProgress(
+        denied ? 'Microphone permission needed' : 'Microphone unavailable',
+        denied
+          ? 'Allow microphone permission in Android Settings, then tap the mic again.'
+          : `Could not start the microphone: ${error?.message || error?.name || 'unknown error'}`
+      );
+      closeVoiceProgress(3500);
+      return;
+    }
   }
   const recognition = new Recognition();
   recognition.lang = navigator.language || 'en-US';
