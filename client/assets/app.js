@@ -95,10 +95,17 @@ const state = {
   nativeHasSource: false,
   nativeDurationSeconds: 0,
   voiceSessionActive: false,
+  voicePlaybackPending: false,
+  voicePlaybackRequestedAt: 0,
+  nativeLoadingStartedAt: 0,
 };
 const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession(8000);
 let voiceProgressTimer = null;
 let lastVoiceTranscript = '';
+const downloadedSongIndex = new window.MusicJPLocalSongLibrary.LocalSongLibraryCache(async () => {
+  const response = await window.Capacitor.Plugins.LocalBackendPlugin.getSavedSongsFast();
+  return response.songs || [];
+});
 window.MusicJPActivity?.list();
 
 function logVoiceActivity(type, message) {
@@ -495,6 +502,8 @@ async function searchVideos(query, options = {}) {
 
   if (options.cacheAsTrending) {
     state.trendingResults = results.slice(0, 10);
+    localStorage.setItem('monify_trending', JSON.stringify(results));
+    localStorage.setItem('monify_trending_time', Date.now().toString());
   }
 
   if (!options.skipRender) {
@@ -524,32 +533,22 @@ function renderSearchError(error) {
   elements.searchCount.textContent = '';
 }
 
-async function preloadTrending() {
-  try {
-    const cached = localStorage.getItem('monify_trending');
-    const cacheTime = localStorage.getItem('monify_trending_time');
-
-    // Use cache if less than 2 hours old
-    if (cached && cacheTime && (Date.now() - parseInt(cacheTime, 10) < 2 * 60 * 60 * 1000)) {
-      state.trendingResults = JSON.parse(cached);
-      return;
-    }
-
-    const results = await searchVideos(AppConfig.trendingQuery, {
-      skipRender: true,
-      cacheAsTrending: false, // We'll handle caching manually here
-      limit: AppConfig.trendingLimit,
-    });
-
-    state.trendingResults = results;
-    localStorage.setItem('monify_trending', JSON.stringify(results));
-    localStorage.setItem('monify_trending_time', Date.now().toString());
-  } catch (error) {
-    console.error('Trending preload failed:', error);
-  }
-}
-
 function showSearchView() {
+  if (!state.trendingResults.length) {
+    try {
+      const cached = localStorage.getItem('monify_trending');
+      const cachedAt = Number(localStorage.getItem('monify_trending_time'));
+      if (cached && cachedAt && Date.now() - cachedAt < 2 * 60 * 60 * 1000) {
+        const results = JSON.parse(cached);
+        if (Array.isArray(results)) {
+          state.trendingResults = results;
+          state.cache.set(AppConfig.trendingQuery.trim().toLowerCase(), results);
+        }
+      }
+    } catch (error) {
+      console.warn('Could not load cached trending songs:', error);
+    }
+  }
   elements.playerView.classList.add('hidden');
   elements.searchView.classList.remove('hidden');
   elements.searchInput.focus();
@@ -666,6 +665,7 @@ async function startPlayback(resolvedOverride = null) {
   state.nativeDurationSeconds = 0;
   setPlayerStatus('Starting stream...');
 
+  let waitingForNativePlayback = false;
   try {
     let nextSrc;
     if (state.selectedVideo.isLocalThumb) {
@@ -679,13 +679,17 @@ async function startPlayback(resolvedOverride = null) {
       throw new Error('Received empty stream URL');
     }
 
-    if (getNativePlayback()) {
-      await getNativePlayback().play({
+    const nativePlayer = getNativePlayback();
+    if (nativePlayer) {
+      await nativePlayer.play({
         url: nextSrc,
         title: state.selectedVideo.title || 'Unknown title',
         artist: state.selectedVideo.channelTitle || ''
       });
       state.nativeHasSource = true;
+      waitingForNativePlayback = true;
+      setPlayerStatus('Starting playback…');
+      return true;
     } else {
       if (elements.audio.src !== nextSrc) elements.audio.src = nextSrc;
       await elements.audio.play();
@@ -700,7 +704,7 @@ async function startPlayback(resolvedOverride = null) {
     setPlayerStatus(error?.message || 'Playback failed. Try another song.');
     return false;
   } finally {
-    setLoading(false);
+    if (!waitingForNativePlayback) setLoading(false);
   }
 }
 
@@ -726,6 +730,7 @@ function stopPlayback(silent = false, stopNative = true) {
 }
 
 function togglePlayback() {
+  if (state.isLoading) return;
   if (!state.selectedVideo) {
     return;
   }
@@ -829,10 +834,28 @@ function localTrack(song) {
   };
 }
 
-async function getDownloadedSongs() {
+async function getDownloadedSongs(options = {}) {
   if (!hasNativeBackend()) throw new Error('Downloaded music is available in the Android app.');
-  const response = await window.Capacitor.Plugins.LocalBackendPlugin.getSavedSongs();
-  return response.songs || [];
+  return downloadedSongIndex.get(options);
+}
+
+function invalidateDownloadedSongs() {
+  downloadedSongIndex.invalidate();
+}
+
+async function warmLocalSongIndex() {
+  if (!hasNativeBackend()) return;
+  try {
+    const permissions = await window.Capacitor.Plugins.VoiceControlPlugin?.checkVoicePermissions?.();
+    if (permissions && !permissions.audio) return;
+    const songs = await getDownloadedSongs();
+    const lookup = downloadedSongIndex.lastLookup;
+    const message = `Indexed ${songs.length} local songs via ${lookup.source} in ${lookup.elapsedMs} ms`;
+    console.info('[MusicJP performance]', message);
+    logVoiceActivity('library_index', message);
+  } catch (error) {
+    console.warn('Could not warm the local song index:', error);
+  }
 }
 
 function voiceCommandLabel(parsed) {
@@ -921,11 +944,16 @@ async function handleVoiceCommand(command) {
     return;
   }
   if (parsed.type === 'playLocalRandom') {
+    const voiceCommandStartedAt = Date.now();
     setVoiceStatus('Looking through downloaded songs…', 'working');
     showVoiceProgress('Finding a download', 'Looking through your music library…', 'working');
     logVoiceActivity('library_search', 'Searching downloaded songs');
     const songs = await getDownloadedSongs();
+    const lookup = downloadedSongIndex.lastLookup;
+    logVoiceActivity('library_index', `Loaded ${songs.length} local songs via ${lookup.source} in ${lookup.elapsedMs} ms`);
+    const queueStartedAt = Date.now();
     const queue = songs.map(localTrack);
+    const queueBuildMs = Date.now() - queueStartedAt;
     if (!queue.length) {
       setPlayerStatus('No downloaded songs found in Downloads.');
       setVoiceStatus('No downloaded songs found', 'warning');
@@ -933,10 +961,21 @@ async function handleVoiceCommand(command) {
       finishVoiceProgress(2400);
       return;
     }
-    await playChosen(window.MusicJPVoice.chooseRandom(queue), { queue });
-    setVoiceStatus(`Playing ${state.selectedVideo?.title || 'a downloaded song'}`, 'done');
-    showVoiceProgress('Now playing', state.selectedVideo?.title || 'Downloaded song', 'done');
-    finishVoiceProgress();
+    const chooseStartedAt = Date.now();
+    const selectedSong = window.MusicJPVoice.chooseRandom(queue);
+    const chooseMs = Date.now() - chooseStartedAt;
+    logVoiceActivity('library_select', `Prepared ${queue.length} tracks in ${queueBuildMs} ms; random selection took ${chooseMs} ms`);
+    state.voicePlaybackPending = Boolean(getNativePlayback());
+    state.voicePlaybackRequestedAt = voiceCommandStartedAt;
+    await playChosen(selectedSong, { queue });
+    if (getNativePlayback() && state.voicePlaybackPending) {
+      setVoiceStatus('Starting local playback…', 'working');
+      showVoiceProgress('Starting playback', state.selectedVideo?.title || 'Downloaded song', 'working');
+    } else if (!getNativePlayback()) {
+      setVoiceStatus(`Playing ${state.selectedVideo?.title || 'a downloaded song'}`, 'done');
+      showVoiceProgress('Now playing', state.selectedVideo?.title || 'Downloaded song', 'done');
+      finishVoiceProgress();
+    }
     return;
   }
   if (parsed.type === 'playOnline') {
@@ -1008,6 +1047,7 @@ async function startVoiceInput() {
         state.voiceSessionActive = true;
         setVoiceStatus('Listening for MusicJP', 'listening');
         logVoiceActivity('session_started', 'Voice control started');
+        warmLocalSongIndex();
       }
     } else if (window.SpeechRecognition || window.webkitSpeechRecognition) {
       setVoiceStatus('Listening for MusicJP', 'listening');
@@ -1069,6 +1109,7 @@ async function downloadSelectedVideo() {
       }
       const downloadLabel = result?.filename ? `: ${result.filename}` : '';
       setPlayerStatus(`Download started${downloadLabel}`);
+      invalidateDownloadedSongs();
     } catch (error) {
       console.error('Native download failed:', error);
       setPlayerStatus('Download failed. Try again.');
@@ -1351,11 +1392,23 @@ const nativePlayback = getNativePlayback();
 if (nativePlayback?.addListener) {
   nativePlayback.addListener('playbackEvent', ({ event, position, duration, error }) => {
     if (event === 'progress') updateNativeProgress(position, duration);
-    else if (event === 'loading') setLoading(true);
+    else if (event === 'loading') {
+      state.nativeLoadingStartedAt = Date.now();
+      setLoading(true);
+    }
     else if (event === 'playing') {
       setLoading(false);
       setPlaying(true);
       setPlayerStatus(state.selectedVideo ? `Playing ${state.selectedVideo.title}` : 'Playing');
+      if (state.voicePlaybackPending) {
+        const totalMs = Date.now() - state.voicePlaybackRequestedAt;
+        const playerMs = state.nativeLoadingStartedAt ? Date.now() - state.nativeLoadingStartedAt : totalMs;
+        logVoiceActivity('playback_ready', `Local playback ready in ${totalMs} ms (${playerMs} ms in player startup)`);
+        state.voicePlaybackPending = false;
+        setVoiceStatus(`Playing ${state.selectedVideo?.title || 'a downloaded song'}`, 'done');
+        showVoiceProgress('Now playing', state.selectedVideo?.title || 'Downloaded song', 'done');
+        finishVoiceProgress();
+      }
     } else if (event === 'paused') {
       setLoading(false);
       setPlaying(false);
@@ -1372,6 +1425,13 @@ if (nativePlayback?.addListener) {
       setPlaying(false);
       state.nativeHasSource = false;
       setPlayerStatus(error || 'Playback failed. Try another song.');
+      if (state.voicePlaybackPending) {
+        state.voicePlaybackPending = false;
+        logVoiceActivity('playback_error', error || 'Local playback failed');
+        setVoiceStatus(error || 'Local playback failed.', 'error');
+        showVoiceProgress('Playback failed', error || 'Local playback failed.', 'error');
+        finishVoiceProgress(3500);
+      }
     } else if (event === 'next' || event === 'ended') {
       playChosen(chooseAdjacent(1));
     } else if (event === 'previous') {
@@ -1445,6 +1505,7 @@ async function initializeAlwaysOnVoice() {
   if (!permissionPrompted) {
     localStorage.setItem('musicjpVoicePermissionsRequested', 'true');
     await startVoiceInput();
+    warmLocalSongIndex();
     return;
   }
   try {
@@ -1457,6 +1518,7 @@ async function initializeAlwaysOnVoice() {
     state.voiceSessionActive = true;
     setVoiceStatus('Listening for MusicJP', 'listening');
     logVoiceActivity('session_started', 'Voice control resumed automatically');
+    warmLocalSongIndex();
   } catch (error) {
     state.voiceSessionActive = false;
     setVoiceStatus(error?.message || 'Voice control could not start.', 'error');
@@ -1537,8 +1599,8 @@ async function renderDownloadsPage(page = 1, query = '') {
     downloadsResults.innerHTML = '<p class="empty-state">Scanning downloads...</p>';
     if (window.Capacitor?.Plugins?.LocalBackendPlugin?.getSavedSongs) {
       try {
-        const res = await window.Capacitor.Plugins.LocalBackendPlugin.getSavedSongs();
-        localDownloadsState.allSongs = res.songs || [];
+        const response = await window.Capacitor.Plugins.LocalBackendPlugin.getSavedSongs();
+        localDownloadsState.allSongs = response.songs || [];
       } catch(e) { console.error('Failed to get saved songs', e); }
     } else {
       localDownloadsState.allSongs = Array.from({length: 120}, (_, i) => ({
@@ -1611,6 +1673,8 @@ function showDownloadsView() {
   elements.playerView.classList.add('hidden');
   elements.searchView.classList.add('hidden');
   downloadsView.classList.remove('hidden');
+  invalidateDownloadedSongs();
+  localDownloadsState.allSongs = [];
   renderDownloadsPage(1, '');
 }
 
@@ -1636,7 +1700,6 @@ downloadsNextPage?.addEventListener('click', () => {
 });
 
 selectVideo(AppConfig.defaultSong, { keepSearchOpen: true });
-preloadTrending();
 updateProgressUi(0);
 initializeAlwaysOnVoice();
 

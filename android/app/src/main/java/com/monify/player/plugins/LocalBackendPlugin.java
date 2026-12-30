@@ -170,7 +170,7 @@ public class LocalBackendPlugin extends Plugin {
             requestPermissionForAlias(alias, call, "getSavedSongsCallback");
             return;
         }
-        executeGetSavedSongs(call);
+        executeGetSavedSongs(call, true);
     }
 
     @PermissionCallback
@@ -178,13 +178,33 @@ public class LocalBackendPlugin extends Plugin {
         String alias = (android.os.Build.VERSION.SDK_INT >= 33) ? "storage_media" : "storage_legacy";
         
         if (getPermissionState(alias) == PermissionState.GRANTED) {
-            executeGetSavedSongs(call);
+            executeGetSavedSongs(call, true);
         } else {
             call.reject("Storage permission denied");
         }
     }
 
-    private void executeGetSavedSongs(PluginCall call) {
+    @PluginMethod
+    public void getSavedSongsFast(PluginCall call) {
+        String alias = (android.os.Build.VERSION.SDK_INT >= 33) ? "storage_media" : "storage_legacy";
+        if (getPermissionState(alias) != PermissionState.GRANTED) {
+            requestPermissionForAlias(alias, call, "getSavedSongsFastCallback");
+            return;
+        }
+        executeGetSavedSongs(call, false);
+    }
+
+    @PermissionCallback
+    private void getSavedSongsFastCallback(PluginCall call) {
+        String alias = (android.os.Build.VERSION.SDK_INT >= 33) ? "storage_media" : "storage_legacy";
+        if (getPermissionState(alias) == PermissionState.GRANTED) {
+            executeGetSavedSongs(call, false);
+        } else {
+            call.reject("Storage permission denied");
+        }
+    }
+
+    private void executeGetSavedSongs(PluginCall call, boolean includeArtwork) {
         getBridge().execute(() -> {
             try {
                 java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
@@ -208,7 +228,7 @@ public class LocalBackendPlugin extends Plugin {
                             while (cursor.moveToNext()) {
                                 long id = cursor.getLong(idColumn);
                                 Uri itemUri = Uri.withAppendedPath(collection, String.valueOf(id));
-                                addSavedSong(results, itemUri, cursor.getString(nameColumn), cursor.getLong(modifiedColumn) * 1000L);
+                                addSavedSong(results, itemUri, cursor.getString(nameColumn), cursor.getLong(modifiedColumn) * 1000L, includeArtwork);
                             }
                         }
                     }
@@ -220,7 +240,7 @@ public class LocalBackendPlugin extends Plugin {
                     });
                     if (files != null) {
                         java.util.Arrays.sort(files, (first, second) -> Long.compare(second.lastModified(), first.lastModified()));
-                        for (java.io.File file : files) addSavedSong(results, Uri.fromFile(file), file.getName(), file.lastModified());
+                        for (java.io.File file : files) addSavedSong(results, Uri.fromFile(file), file.getName(), file.lastModified(), includeArtwork);
                     }
                 }
 
@@ -234,20 +254,22 @@ public class LocalBackendPlugin extends Plugin {
         });
     }
 
-    private void addSavedSong(com.getcapacitor.JSArray results, Uri uri, String title, long lastModified) {
+    private void addSavedSong(com.getcapacitor.JSArray results, Uri uri, String title, long lastModified, boolean includeArtwork) {
         com.getcapacitor.JSObject song = new com.getcapacitor.JSObject();
         song.put("title", title == null ? "Audio" : title);
         song.put("path", uri.toString());
         song.put("lastModified", lastModified);
-        android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
-        try {
-            retriever.setDataSource(getContext(), uri);
-            byte[] art = retriever.getEmbeddedPicture();
-            if (art != null) song.put("thumbnail", "data:image/jpeg;base64," + android.util.Base64.encodeToString(art, android.util.Base64.NO_WRAP));
-        } catch (Exception ex) {
-            Log.w(TAG, "Failed to extract thumbnail for " + title, ex);
-        } finally {
-            try { retriever.release(); } catch (Exception ignored) {}
+        if (includeArtwork) {
+            android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
+            try {
+                retriever.setDataSource(getContext(), uri);
+                byte[] art = retriever.getEmbeddedPicture();
+                if (art != null) song.put("thumbnail", "data:image/jpeg;base64," + android.util.Base64.encodeToString(art, android.util.Base64.NO_WRAP));
+            } catch (Exception ex) {
+                Log.w(TAG, "Failed to extract thumbnail for " + title, ex);
+            } finally {
+                try { retriever.release(); } catch (Exception ignored) {}
+            }
         }
         results.put(song);
     }

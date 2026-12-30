@@ -5,6 +5,7 @@ on:
     branches:
       - mobile_app
       - feature/downloads
+      - feature/musicjp-fast-start
       - feature/musicjp-voice-control
   workflow_dispatch:
 

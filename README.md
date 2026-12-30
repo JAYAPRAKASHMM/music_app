@@ -14,6 +14,8 @@ After the first launch permission request, MusicJP starts its explicitly disclos
 
 The command progress dialog opens after Android recognizes the standalone MusicJP wake phrase or a command, shows the transcript and current step, and stays open during search and stream resolution. A short 30% notification-stream beep cues the command dialog after the standalone wake phrase; it does not request audio focus or pause the current song. Voice online search requests five results and tries at most two stream candidates. Downloads are handed to Android DownloadManager after stream extraction; actual file transfer time still depends on the network and source.
 
+Voice playback uses a metadata-only MediaStore index. It avoids reading and Base64-encoding album art for every download, warms the index after permissions are granted, reuses it for 30 seconds, and invalidates it when MusicJP starts a download or the Downloads view is reopened. Artwork extraction remains available for the Downloads view. Trending search is deferred until the Search view is opened so it does not compete with local voice startup.
+
 For hands-free playback, MusicJP exposes an Android media browser service and media session to Google Assistant. Try “Hey Google, play [song] on MusicJP”; Assistant can route search playback into MusicJP and send pause, resume, stop, and skip controls to the active media session. “Hey Google, open MusicJP” launches the app but does not turn on MusicJP's microphone. Assistant phrase matching and lock-screen access depend on Google app and Android settings. Recent voice activity is stored on-device and pruned after three days.
 
 ## Setup and run

@@ -15,10 +15,13 @@ MusicJP uses Capacitor 8, a vanilla JavaScript client, an Express backend, and A
 - Bound voice online searches to five YouTube results and at most two sequential stream-extraction candidates.
 - Kept the command progress dialog in the page and made completed states remain visible longer. It shows the recognized transcript and updates while searching and trying stream candidates.
 - Added a short wake beep at 30% ToneGenerator volume on Android's notification stream. It does not request audio focus, so it should not interrupt playback.
+- Added `getSavedSongsFast` for voice selection. It returns only title, URI, and modified time; the normal Downloads listing retains artwork. A 30-second in-memory index cache is warmed after permissions/startup and invalidated after a download is queued or Downloads is reopened.
+- Deferred trending search until the Search view opens. Local voice startup no longer competes with an unnecessary YouTube trending request.
+- Added timing entries to Recent Activity for local index lookup, queue construction/random selection, and native player readiness. The UI now remains in Loading until Android reports actual playback instead of treating service startup as audio playback.
 
 ## Crash and device evidence
 
-For the reported slow start after tapping Play, the YouTube search is fast; the delayed stage is after selection, while native NewPipe stream extraction and Android `MediaPlayer` prepare the audio URL. The exact “Online audio took too long to load” message came from a new 30-second watchdog I added in commit `778b6cc`; it was a cutoff, not a fix for the delayed prepare. I removed that watchdog and restored the native stream resolver and downloader to their pre-`778b6cc` implementation to return the online playback path to the previously deployed behavior. The deeper reason that `MediaPlayer` did not report ready on that attempt remains unverified without device logs. The next APK needs a OnePlus playback check before claiming the delay is resolved.
+For the reported slow start after tapping Play, the YouTube search is fast; the delayed stage is after selection, while native NewPipe stream extraction and Android `MediaPlayer` prepare the audio URL. The exact “Online audio took too long to load” message came from a new 30-second watchdog added in commit `778b6cc`; it was a cutoff, not a fix for the delayed prepare. The watchdog was removed and the native stream resolver restored to its pre-`778b6cc` implementation. For local random playback, the previous voice path extracted embedded artwork serially for every MediaStore item before selecting one. The new metadata-only voice index removes that work and reuses the result for 30 seconds. Local stage durations are recorded in Recent Activity; a OnePlus run is still needed to compare actual timings.
 
 The earlier mic crash was confirmed in OnePlus 10R logcat: `SpeechRecognizer.createSpeechRecognizer()` was called on Capacitor's `CapacitorPlugins` HandlerThread and Android threw `SpeechRecognizer should be used only from the application's main thread`. Android then force-finished `MainActivity`. Recognition lifecycle calls now stay on the service main thread and are guarded.
 
@@ -34,7 +37,7 @@ The current `client/assets/config.js` key is empty, and the ignored local `api.a
 
 - `npm test`: passed all six parser/queue/activity tests. `node --check` passed for the app, parser, and activity module. AndroidManifest.xml parses as valid XML and `git diff --check` passed.
 - GitHub Actions run `52340037229` for commit `3da8879` passed Android unit tests, lint, APK assembly, signature/package verification, and artifact upload. It produced the `musicjp-debug-apk` artifact (6.8 MB, 30-day retention).
-- The current source update passes seven Node tests, JavaScript syntax validation, and `git diff --check`. Local Android Gradle validation could not start because this workspace has no Android SDK configured (`SDK location not found`). GitHub Actions must verify Android compile/lint/test/APK for these changes.
+- The current source update adds local song index cache tests alongside voice tests. Run `npm test`, JavaScript syntax checks, and `git diff --check` locally; local Android Gradle validation is unavailable unless an Android SDK is configured. GitHub Actions must verify Android compile/lint/test/APK for these changes.
 - Google Assistant media integration is implemented and builds, but has not been verified on the OnePlus 10R. Google phrase matching and lock-screen Assistant availability depend on the Google app and device settings.
 - Android package remains `com.monify.player`, version `1.0` (version code `1`).
 
