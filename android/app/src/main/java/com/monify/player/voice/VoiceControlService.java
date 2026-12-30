@@ -41,6 +41,7 @@ public class VoiceControlService extends Service {
     private boolean sessionRequested;
     private boolean listening;
     private boolean destroyed;
+    private boolean usingOnDeviceRecognition;
     private int retryCount;
     private long generation;
 
@@ -79,9 +80,11 @@ public class VoiceControlService extends Service {
                 if (Build.VERSION.SDK_INT >= 31
                         && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
                     recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+                    usingOnDeviceRecognition = true;
                     Log.i(TAG, "Using on-device speech recognition");
                 } else {
                     recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                    usingOnDeviceRecognition = false;
                     Log.i(TAG, "Using network speech recognition");
                 }
             }
@@ -128,8 +131,12 @@ public class VoiceControlService extends Service {
                 listening = false;
                 Log.w(TAG, "Recognition error=" + error);
                 if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    emit("state", "", "Listening stopped after no speech match", error);
-                    stopSession();
+                    if (usingOnDeviceRecognition) {
+                        scheduleRecognition(700);
+                    } else {
+                        emit("state", "", "Listening stopped after no speech match", error);
+                        stopSession();
+                    }
                     return;
                 }
                 emit("error", "", "Speech recognition error " + error, error);
