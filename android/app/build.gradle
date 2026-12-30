@@ -40,6 +40,7 @@ dependencies {
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.26.5'
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
 }
 
 apply from: 'capacitor.build.gradle'

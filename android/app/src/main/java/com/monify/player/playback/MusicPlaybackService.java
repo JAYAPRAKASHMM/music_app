@@ -11,7 +11,6 @@ import android.media.browse.MediaBrowser;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
-import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
@@ -22,6 +21,13 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.service.media.MediaBrowserService;
 import android.util.Log;
+
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 
 import com.monify.player.MainActivity;
 import com.monify.player.R;
@@ -47,7 +53,7 @@ public class MusicPlaybackService extends MediaBrowserService {
     private static final int NOTIFICATION_ID = 4107;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private MediaSession session;
-    private MediaPlayer player;
+    private ExoPlayer player;
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
     private boolean prepared;
@@ -67,7 +73,7 @@ public class MusicPlaybackService extends MediaBrowserService {
                     && audioManager.getMode() == AudioManager.MODE_NORMAL
                     && change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
                 if (player != null) {
-                    player.setVolume(0.12f, 0.12f);
+                    player.setVolume(0.12f);
                     duckedForVoice = true;
                 }
                 Log.i(TAG, "Ducking instead of pausing for voice recognition focus");
@@ -80,9 +86,9 @@ public class MusicPlaybackService extends MediaBrowserService {
             resumeOnFocusGain = false;
             resume();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK && player != null) {
-            player.setVolume(0.25f, 0.25f);
+            player.setVolume(0.25f);
         } else if (change == AudioManager.AUDIOFOCUS_GAIN && player != null) {
-            player.setVolume(1f, 1f);
+            player.setVolume(1f);
             duckedForVoice = false;
         }
     };
@@ -93,7 +99,7 @@ public class MusicPlaybackService extends MediaBrowserService {
     private final Runnable progressTask = new Runnable() {
         @Override public void run() {
             if (player != null && prepared) {
-                publish("progress", player.isPlaying(), player.getCurrentPosition(), player.getDuration());
+                publish("progress", player.isPlaying(), position(), duration());
                 handler.postDelayed(this, 1000);
             }
         }
@@ -220,36 +226,41 @@ public class MusicPlaybackService extends MediaBrowserService {
         mediaUrl = url;
         publish("loading", false, 0, 0);
         startForegroundCompat(buildNotification(false));
-        player = new MediaPlayer();
-        player.setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build());
-        player.setOnPreparedListener(mp -> {
-            handler.removeCallbacks(prepareWatchdog);
-            Log.i(TAG, "MediaPlayer prepared in " + (System.currentTimeMillis() - playbackStartedAt) + " ms");
-            prepared = true;
-            mp.start();
-            publishState(true);
-            updateNotification(true);
-            handler.removeCallbacks(progressTask);
-            handler.post(progressTask);
-        });
-        player.setOnCompletionListener(mp -> {
-            publish("ended", false, duration(), duration());
-            stopPlayback(false);
-        });
-        player.setOnErrorListener((mp, what, extra) -> {
-            handler.removeCallbacks(prepareWatchdog);
-            Log.e(TAG, "MediaPlayer failed what=" + what + " extra=" + extra
-                    + " url=" + mediaUrl.substring(0, Math.min(160, mediaUrl.length())));
-            failPlayback("Unable to play this audio stream (Android " + what + "/" + extra + ")");
-            return true;
+        Uri source = Uri.parse(url);
+        player = new ExoPlayer.Builder(this).build();
+        player.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(), true);
+        player.addListener(new Player.Listener() {
+            @Override public void onPlaybackStateChanged(int playbackState) {
+                if (playbackState == Player.STATE_READY) {
+                    handler.removeCallbacks(prepareWatchdog);
+                    prepared = true;
+                    Log.i(TAG, "ExoPlayer ready in " + (System.currentTimeMillis() - playbackStartedAt) + " ms");
+                    if (requestFocus()) {
+                        player.play();
+                        publishState(true);
+                        updateNotification(true);
+                        handler.removeCallbacks(progressTask);
+                        handler.post(progressTask);
+                    }
+                } else if (playbackState == Player.STATE_ENDED) {
+                    publish("ended", false, duration(), duration());
+                    stopPlayback(false);
+                }
+            }
+            @Override public void onPlayerError(PlaybackException error) {
+                handler.removeCallbacks(prepareWatchdog);
+                Log.e(TAG, "ExoPlayer failed code=" + error.errorCode
+                        + " name=" + error.getErrorCodeName()
+                        + " url=" + mediaUrl.substring(0, Math.min(160, mediaUrl.length())), error);
+                failPlayback("Unable to play this audio stream");
+            }
         });
         try {
-            Uri source = Uri.parse(url);
             if ("content".equals(source.getScheme()) || "file".equals(source.getScheme())) {
-                player.setDataSource(this, source);
+                player.setMediaItem(MediaItem.fromUri(source));
             } else {
                 Map<String, String> headers = new HashMap<>();
                 headers.put("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36");
@@ -257,16 +268,24 @@ public class MusicPlaybackService extends MediaBrowserService {
                 headers.put("Origin", "https://www.youtube.com");
                 headers.put("Accept", "*/*");
                 headers.put("Accept-Encoding", "identity");
-                headers.put("Connection", "keep-alive");
                 headers.put("Range", "bytes=0-");
-                player.setDataSource(this, source, headers);
+                DefaultHttpDataSource.Factory dataSourceFactory =
+                        new DefaultHttpDataSource.Factory()
+                                .setUserAgent(headers.get("User-Agent"))
+                                .setDefaultRequestProperties(headers)
+                                .setAllowCrossProtocolRedirects(true)
+                                .setConnectTimeoutMs(8000)
+                                .setReadTimeoutMs(8000);
+                ProgressiveMediaSource.Factory mediaSourceFactory =
+                        new ProgressiveMediaSource.Factory(dataSourceFactory);
+                player.setMediaSource(mediaSourceFactory.createMediaSource(MediaItem.fromUri(source)));
             }
-            player.prepareAsync();
+            player.prepare();
             handler.removeCallbacks(prepareWatchdog);
             handler.postDelayed(prepareWatchdog, 12000);
         } catch (Exception error) {
             handler.removeCallbacks(prepareWatchdog);
-            Log.e(TAG, "Could not open audio source", error);
+            Log.e(TAG, "Could not open ExoPlayer source", error);
             failPlayback("Unable to open this audio source");
         }
     }
@@ -290,7 +309,7 @@ public class MusicPlaybackService extends MediaBrowserService {
             return;
         }
         if (requestFocus()) {
-            player.start();
+            player.play();
             publishState(true);
             updateNotification(true);
             handler.removeCallbacks(progressTask);
@@ -300,8 +319,8 @@ public class MusicPlaybackService extends MediaBrowserService {
 
     private void seek(int position) {
         if (player != null && prepared) {
-            player.seekTo(Math.max(0, Math.min(position, player.getDuration())));
-            publish("progress", isPlaying(), player.getCurrentPosition(), player.getDuration());
+            player.seekTo(Math.max(0, Math.min(position, duration())));
+            publish("progress", isPlaying(), position(), duration());
         }
     }
 
@@ -324,8 +343,8 @@ public class MusicPlaybackService extends MediaBrowserService {
     private void releasePlayer() {
         prepared = false;
         if (player != null) {
-            try { player.reset(); } catch (Exception ignored) {}
-            player.release();
+            try { player.stop(); } catch (Exception ignored) {}
+            try { player.release(); } catch (Exception ignored) {}
             player = null;
         }
     }
@@ -408,8 +427,8 @@ public class MusicPlaybackService extends MediaBrowserService {
     }
 
     private boolean isPlaying() { return player != null && prepared && player.isPlaying(); }
-    private int position() { return player != null && prepared ? player.getCurrentPosition() : 0; }
-    private int duration() { return player != null && prepared ? player.getDuration() : 0; }
+    private int position() { return player != null && prepared ? (int) player.getCurrentPosition() : 0; }
+    private int duration() { return player != null && prepared ? (int) player.getDuration() : 0; }
 
     private void publishState(boolean playing) {
         if (session != null) {
