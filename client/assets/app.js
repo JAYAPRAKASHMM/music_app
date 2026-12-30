@@ -1153,6 +1153,7 @@ const voiceSession = window.MusicJPVoice?.VoiceCommandSession
 let localSongCache = null;
 let localSongCacheAt = 0;
 let voiceProgressTimer = null;
+let followUpVoiceListening = false;
 
 function showVoiceProgress(title, message, heard = '') {
   if (!voiceProgressDialog) return;
@@ -1194,9 +1195,14 @@ async function handleVoiceCommand(command) {
   if (decision.activated) {
     showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', command);
     closeVoiceProgress(8000);
+    followUpVoiceListening = true;
+    setTimeout(() => {
+      if (followUpVoiceListening) startVoiceRecognition({ silentDialog: true });
+    }, 250);
     return;
   }
   if (!decision.accepted) return;
+  followUpVoiceListening = false;
 
   const parsed = decision.parsed;
   if (parsed.type === 'playLocalRandom') {
@@ -1281,7 +1287,7 @@ async function handleVoiceCommand(command) {
   }
 }
 
-async function startVoiceRecognition() {
+async function startVoiceRecognition(options = {}) {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     showVoiceProgress('Voice unavailable', 'Android speech recognition is not available in this WebView.');
@@ -1344,6 +1350,50 @@ voiceControlBtn?.addEventListener('click', () => {
 voiceProgressClose?.addEventListener('click', () => {
   if (voiceProgressDialog?.open) voiceProgressDialog.close();
 });
+
+const permissionDialog = document.getElementById('permission-dialog');
+const permissionAllow = document.getElementById('permission-allow');
+
+async function requestFirstLaunchPermissions() {
+  try {
+    if (navigator.mediaDevices?.getUserMedia) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+    }
+  } catch (error) {
+    console.warn('[MusicJP permissions] Microphone permission was not granted:', error);
+  }
+
+  if (hasNativeBackend()) {
+    try {
+      await window.Capacitor.Plugins.LocalBackendPlugin.getSavedSongsFast();
+    } catch (error) {
+      console.warn('[MusicJP permissions] Music library permission was not granted:', error);
+    }
+  }
+
+  if ('Notification' in window && Notification.permission === 'default') {
+    try {
+      await Notification.requestPermission();
+    } catch (error) {
+      console.warn('[MusicJP permissions] Notification permission was not granted:', error);
+    }
+  }
+}
+
+permissionAllow?.addEventListener('click', async () => {
+  permissionDialog.close();
+  await requestFirstLaunchPermissions();
+  showVoiceProgress('Permissions checked', 'Tap the mic, then say “MusicJP” and a command.');
+  closeVoiceProgress(2500);
+});
+
+if (!localStorage.getItem('musicjpPermissionsRequested')) {
+  localStorage.setItem('musicjpPermissionsRequested', 'true');
+  setTimeout(() => {
+    if (permissionDialog && !permissionDialog.open) permissionDialog.showModal();
+  }, 500);
+}
 
 selectVideo(AppConfig.defaultSong, { keepSearchOpen: true });
 preloadTrending();
