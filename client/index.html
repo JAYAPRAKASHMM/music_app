@@ -31,6 +31,9 @@
       <button class="voice-trigger" id="voice-control" type="button" title="Start voice command" aria-label="Start voice command">
         <i data-lucide="mic"></i>
       </button>
+      <button class="voice-trigger" id="voice-info" type="button" title="MusicJP commands" aria-label="MusicJP commands">
+        <i data-lucide="info"></i>
+      </button>
     </header>
 
     <section class="player-card">
@@ -183,6 +186,18 @@
     <p id="voice-progress-message">Say "MusicJP" and a command.</p>
     <p id="voice-heard-message" class="voice-heard hidden"></p>
     <button id="voice-progress-close" type="button" class="voice-progress-close">Close</button>
+  </dialog>
+
+  <dialog class="voice-progress-dialog" id="voice-info-dialog" aria-labelledby="voice-info-title">
+    <h2 id="voice-info-title">MusicJP commands</h2>
+    <p>Say “MusicJP” alone, wait for the cue, then say:</p>
+    <ul class="voice-command-list">
+      <li><strong>play a song</strong> — play a random downloaded song</li>
+      <li><strong>play from online [song]</strong> — search and play online</li>
+      <li><strong>pause</strong>, <strong>resume</strong>, or <strong>stop</strong></li>
+      <li><strong>next</strong> or <strong>previous</strong></li>
+    </ul>
+    <button id="voice-info-close" type="button" class="voice-progress-close">Close</button>
   </dialog>
 
   <dialog class="voice-progress-dialog" id="permission-dialog" aria-live="polite" aria-labelledby="permission-title">

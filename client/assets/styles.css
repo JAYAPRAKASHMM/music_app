@@ -821,3 +821,31 @@ select:focus-visible {
   font-weight: 700;
   cursor: pointer;
 }
+
+.voice-heard {
+  min-height: 24px;
+  margin: 14px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(38, 192, 90, 0.10);
+  border: 1px solid rgba(38, 192, 90, 0.28);
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.voice-command-list {
+  margin: 14px 0 18px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.voice-command-list li {
+  margin: 8px 0;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.voice-command-list strong {
+  color: var(--text-main);
+}

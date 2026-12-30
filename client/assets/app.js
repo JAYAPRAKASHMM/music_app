@@ -1156,6 +1156,32 @@ let voiceProgressTimer = null;
 let followUpVoiceListening = false;
 let nativeVoiceActive = false;
 let musicWasPlayingBeforeVoice = false;
+let wakeToneContext = null;
+let lastAppWakeToneAt = 0;
+
+function playAppWakeTone() {
+  const now = Date.now();
+  if (now - lastAppWakeToneAt < 1000) return;
+  lastAppWakeToneAt = now;
+  try {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    wakeToneContext ||= new AudioContext();
+    if (wakeToneContext.state === 'suspended') wakeToneContext.resume().catch(() => {});
+    const oscillator = wakeToneContext.createOscillator();
+    const gain = wakeToneContext.createGain();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = 880;
+    gain.gain.setValueAtTime(0.22, wakeToneContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, wakeToneContext.currentTime + 0.12);
+    oscillator.connect(gain);
+    gain.connect(wakeToneContext.destination);
+    oscillator.start();
+    oscillator.stop(wakeToneContext.currentTime + 0.12);
+  } catch (error) {
+    console.warn('[MusicJP voice] App wake tone unavailable:', error);
+  }
+}
 
 function showVoiceProgress(title, message, heard = '') {
   if (!voiceProgressDialog) return;
@@ -1197,6 +1223,7 @@ async function handleVoiceCommand(command) {
     return;
   }
   if (decision.activated) {
+    playAppWakeTone();
     showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', command);
     closeVoiceProgress(8000);
     followUpVoiceListening = true;
@@ -1421,6 +1448,17 @@ voiceControlBtn?.addEventListener('click', () => {
 });
 voiceProgressClose?.addEventListener('click', () => {
   if (voiceProgressDialog?.open) voiceProgressDialog.close();
+});
+
+const voiceInfoBtn = document.getElementById('voice-info');
+const voiceInfoDialog = document.getElementById('voice-info-dialog');
+const voiceInfoClose = document.getElementById('voice-info-close');
+voiceInfoBtn?.addEventListener('click', () => {
+  if (!voiceInfoDialog) return;
+  if (!voiceInfoDialog.open) voiceInfoDialog.showModal();
+});
+voiceInfoClose?.addEventListener('click', () => {
+  if (voiceInfoDialog?.open) voiceInfoDialog.close();
 });
 
 const nativeVoicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
