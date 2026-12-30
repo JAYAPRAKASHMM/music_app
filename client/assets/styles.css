@@ -55,6 +55,55 @@ img {
   display: none !important;
 }
 
+.settings-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.settings-dialog {
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  box-sizing: border-box;
+}
+
+.settings-fields {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 2px;
+}
+
+.settings-footer {
+  flex: 0 0 auto;
+  padding-top: 14px;
+  background: var(--bg-card);
+}
+
+#save-settings-btn {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #07110b;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .view-container {
   width: min(560px, calc(100% - 24px));
   margin: 0 auto;
