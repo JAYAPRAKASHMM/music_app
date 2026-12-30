@@ -238,6 +238,7 @@ function setLoading(isLoading) {
   state.isLoading = isLoading;
   elements.loadingIndicator.classList.toggle('hidden', !isLoading);
   elements.playGlyph.classList.toggle('hidden', isLoading);
+  if (isLoading) setPlaying(false);
 }
 
 function setPlaying(isPlaying) {
@@ -508,6 +509,18 @@ async function searchVideos(query, options = {}) {
     const cleanTitle = (item.title || '').replace(/\bvideo\b/gi, '').replace(/\s{2,}/g, ' ').trim();
     return { ...item, title: cleanTitle };
   });
+
+  if (hasNativeBackend() && results.length) {
+    const preloadCount = Math.min(3, results.length);
+    Promise.all(results.slice(0, preloadCount).map(async (result) => {
+      try {
+        await resolveStreamUrl(result.url);
+        logVoiceActivity('stream_prewarm', `Prewarmed stream for “${result.title}”`);
+      } catch (error) {
+        console.warn('[MusicJP performance] stream prewarm skipped:', result.title, error);
+      }
+    })).catch(() => {});
+  }
 
   state.cache.set(normalizedQuery, results);
 

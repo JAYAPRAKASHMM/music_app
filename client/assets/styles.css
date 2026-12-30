@@ -95,13 +95,14 @@ img {
 #save-settings-btn {
   width: 100%;
   min-height: 48px;
-  border: 0;
+  border: 2px solid #6ee7a0;
   border-radius: 8px;
-  background: var(--primary);
-  color: #07110b;
+  background: #26c05a;
+  color: #05210f;
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
+  box-shadow: 0 8px 22px rgba(38, 192, 90, 0.28);
 }
 
 .view-container {

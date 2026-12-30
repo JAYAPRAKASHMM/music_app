@@ -250,7 +250,7 @@ public class VoiceControlService extends Service {
     private void playWakeBeep() {
         main.post(() -> {
             long now = System.currentTimeMillis();
-            if (now - lastWakeBeepAtMs < 12000) {
+            if (now - lastWakeBeepAtMs < 30000) {
                 Log.i(TAG, "Wake beep suppressed during repeat cooldown");
                 return;
             }
