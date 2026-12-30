@@ -177,7 +177,10 @@ public class VoiceControlService extends Service {
                 float confidence = confidenceScores != null && confidenceScores.length > 0
                         ? confidenceScores[0] : -1f;
                 Log.i(TAG, "Recognition confidence=" + confidence);
-                if (isWakePhrase(transcript) && (confidence < 0f || confidence >= 0.75f)) playWakeBeep();
+                boolean exactWake = isExactWakePhrase(transcript);
+                if (exactWake && (confidence < 0f || confidence >= 0.85f)) {
+                    playWakeBeep();
+                }
                 emit("result", transcript, "Heard: \"" + transcript + "\"");
                 scheduleRecognition(350);
             });
@@ -220,16 +223,28 @@ public class VoiceControlService extends Service {
         emit(event, transcript, message, Integer.MIN_VALUE);
     }
 
-    private boolean isWakePhrase(String transcript) {
+    private boolean isExactWakePhrase(String transcript) {
         if (transcript == null) return false;
         String normalized = transcript.toLowerCase(Locale.US)
                 .replaceAll("[^a-z0-9]+", " ").trim();
         return normalized.equals("music jp")
                 || normalized.equals("musicjp")
-                || normalized.startsWith("music jp ")
-                || normalized.startsWith("musicjp ")
-                || normalized.startsWith("hey music jp ")
-                || normalized.startsWith("hey musicjp ");
+                || normalized.equals("hey music jp")
+                || normalized.equals("hey musicjp")
+                || normalized.startsWith("music jp play ")
+                || normalized.startsWith("musicjp play ")
+                || normalized.startsWith("hey music jp play ")
+                || normalized.startsWith("hey musicjp play ")
+                || normalized.startsWith("music jp pause")
+                || normalized.startsWith("musicjp pause")
+                || normalized.startsWith("music jp resume")
+                || normalized.startsWith("musicjp resume")
+                || normalized.startsWith("music jp stop")
+                || normalized.startsWith("musicjp stop")
+                || normalized.startsWith("music jp next")
+                || normalized.startsWith("musicjp next")
+                || normalized.startsWith("music jp previous")
+                || normalized.startsWith("musicjp previous");
     }
 
     private void playWakeBeep() {
