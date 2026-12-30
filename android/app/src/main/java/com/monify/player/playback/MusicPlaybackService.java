@@ -203,6 +203,8 @@ public class MusicPlaybackService extends MediaBrowserService {
     }
 
     private void playUrl(String url) {
+        long playbackStartedAt = System.currentTimeMillis();
+        Log.i(TAG, "Native playback started; url=" + url.substring(0, Math.min(120, url.length())));
         abandonFocus();
         if (!requestFocus()) {
             publish("error", false, 0, 0, "Audio focus is unavailable");
@@ -218,6 +220,7 @@ public class MusicPlaybackService extends MediaBrowserService {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build());
         player.setOnPreparedListener(mp -> {
+            Log.i(TAG, "MediaPlayer prepared in " + (System.currentTimeMillis() - playbackStartedAt) + " ms");
             prepared = true;
             mp.start();
             publishState(true);

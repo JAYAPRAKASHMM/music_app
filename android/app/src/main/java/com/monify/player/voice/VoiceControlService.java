@@ -168,6 +168,7 @@ public class VoiceControlService extends Service {
                 if (matches == null || matches.isEmpty()) { scheduleRecognition(450); return; }
                 retryCount = 0;
                 String transcript = matches.get(0);
+                Log.i(TAG, "Recognition result received; transcript=\"" + transcript + "\"");
                 emit("result", transcript, "Heard: \"" + transcript + "\"");
                 scheduleRecognition(350);
             });

@@ -98,6 +98,8 @@ const state = {
   voicePlaybackPending: false,
   voicePlaybackRequestedAt: 0,
   nativeLoadingStartedAt: 0,
+  voiceOnlineStartedAt: 0,
+  streamUrlCache: new Map(),
 };
 const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession(8000);
 let voiceProgressTimer = null;
@@ -133,7 +135,14 @@ function showVoiceProgress(title, message, kind = 'working', heard = lastVoiceTr
     elements.voiceHeardMessage.classList.toggle('hidden', !heard);
   }
   elements.voiceProgressDialog.dataset.state = kind;
-  if (!elements.voiceProgressDialog.open) elements.voiceProgressDialog.showModal();
+  if (!elements.voiceProgressDialog.open) {
+    try {
+      elements.voiceProgressDialog.showModal();
+    } catch (error) {
+      console.warn('[MusicJP voice] showModal failed; using open fallback:', error);
+      elements.voiceProgressDialog.setAttribute('open', '');
+    }
+  }
 }
 
 function finishVoiceProgress(delay = 3500) {
@@ -637,9 +646,22 @@ async function requestNativeStreamUrl(videoUrl) {
 }
 
 async function resolveStreamUrl(videoUrl) {
+  const normalizedUrl = normalizeYoutubeUrl(videoUrl);
+  const cached = state.streamUrlCache.get(normalizedUrl);
+  if (cached && cached.expiresAt > Date.now()) {
+    console.info('[MusicJP performance] stream URL reused from cache');
+    logVoiceActivity('stream_cache', `Reused resolved stream URL for ${normalizedUrl}`);
+    return cached.url;
+  }
   if (hasNativeBackend()) {
     try {
-      return await requestNativeStreamUrl(videoUrl);
+      const startedAt = Date.now();
+      const url = await requestNativeStreamUrl(normalizedUrl);
+      const elapsedMs = Date.now() - startedAt;
+      console.info(`[MusicJP performance] native stream resolution took ${elapsedMs} ms`);
+      logVoiceActivity('stream_resolve', `Native stream resolution took ${elapsedMs} ms`);
+      state.streamUrlCache.set(normalizedUrl, { url, expiresAt: Date.now() + 10 * 60 * 1000 });
+      return url;
     } catch (error) {
       if (shouldRetryNativeResolve(error)) {
         console.warn('Retrying transient native stream resolution failure:', error);
@@ -878,14 +900,19 @@ async function handleVoiceCommand(command) {
     return;
   }
   if (decision.activated) {
-    try {
-      await window.Capacitor?.Plugins?.VoiceControlPlugin?.playWakeBeep?.();
-    } catch (error) {
-      console.warn('MusicJP wake beep was unavailable:', error);
-    }
     setVoiceStatus('MusicJP heard · waiting for command', 'awaiting');
     showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', 'awaiting', command);
     logVoiceActivity('wake_detected', `Heard “${command}”; waiting for command`);
+    console.info('[MusicJP voice] Wake phrase detected:', command);
+    try {
+      window.Capacitor?.Plugins?.VoiceControlPlugin?.playWakeBeep?.().catch((error) => {
+        console.warn('[MusicJP voice] wake beep was unavailable:', error);
+        logVoiceActivity('beep_error', String(error?.message || error));
+      });
+    } catch (error) {
+      console.warn('[MusicJP voice] wake beep invocation failed:', error);
+      logVoiceActivity('beep_error', String(error?.message || error));
+    }
     finishVoiceProgress(8000);
     return;
   }
@@ -979,6 +1006,7 @@ async function handleVoiceCommand(command) {
     return;
   }
   if (parsed.type === 'playOnline') {
+    state.voiceOnlineStartedAt = Date.now();
     setVoiceStatus(`Searching online for “${parsed.query}”…`, 'working');
     showVoiceProgress('Searching online', parsed.query, 'working');
     logVoiceActivity('online_search', `Searching online for “${parsed.query}”`);
@@ -1009,11 +1037,18 @@ async function handleVoiceCommand(command) {
       finishVoiceProgress(2400);
       return;
     }
+    state.voicePlaybackPending = Boolean(getNativePlayback());
+    state.voicePlaybackRequestedAt = state.voiceOnlineStartedAt || Date.now();
     await selectVideo(first);
     await startPlayback(first._voiceStreamUrl);
-    setVoiceStatus(`Playing ${first.title}`, 'done');
-    showVoiceProgress('Now playing', first.title, 'done');
-    finishVoiceProgress();
+    if (!state.voicePlaybackPending) {
+      setVoiceStatus(`Playing ${first.title}`, 'done');
+      showVoiceProgress('Now playing', first.title, 'done');
+      finishVoiceProgress();
+    } else {
+      setVoiceStatus('Starting online playback…', 'working');
+      showVoiceProgress('Starting playback', first.title, 'working');
+    }
     delete first._voiceStreamUrl;
   }
 }
@@ -1403,10 +1438,11 @@ if (nativePlayback?.addListener) {
       if (state.voicePlaybackPending) {
         const totalMs = Date.now() - state.voicePlaybackRequestedAt;
         const playerMs = state.nativeLoadingStartedAt ? Date.now() - state.nativeLoadingStartedAt : totalMs;
-        logVoiceActivity('playback_ready', `Local playback ready in ${totalMs} ms (${playerMs} ms in player startup)`);
+        logVoiceActivity('playback_ready', `Voice playback ready in ${totalMs} ms (${playerMs} ms in native player startup)`);
+        console.info(`[MusicJP performance] voice playback ready: total=${totalMs} ms player=${playerMs} ms`);
         state.voicePlaybackPending = false;
-        setVoiceStatus(`Playing ${state.selectedVideo?.title || 'a downloaded song'}`, 'done');
-        showVoiceProgress('Now playing', state.selectedVideo?.title || 'Downloaded song', 'done');
+        setVoiceStatus(`Playing ${state.selectedVideo?.title || 'the selected song'}`, 'done');
+        showVoiceProgress('Now playing', state.selectedVideo?.title || 'Selected song', 'done');
         finishVoiceProgress();
       }
     } else if (event === 'paused') {

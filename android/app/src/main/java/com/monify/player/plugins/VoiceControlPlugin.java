@@ -147,14 +147,16 @@ public class VoiceControlPlugin extends Plugin {
                 wakeTone.release();
                 wakeTone = null;
             }
-            ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 30);
+            ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 40);
             wakeTone = tone;
             if (!tone.startTone(ToneGenerator.TONE_PROP_BEEP, 140)) {
                 tone.release();
                 wakeTone = null;
+                Log.w(TAG, "Wake beep ToneGenerator startTone returned false");
                 call.reject("The wake-up beep could not be played.");
                 return;
             }
+            Log.i(TAG, "Wake beep started at 40 percent on STREAM_NOTIFICATION");
             main.postDelayed(() -> {
                 if (wakeTone == tone) {
                     tone.stopTone();

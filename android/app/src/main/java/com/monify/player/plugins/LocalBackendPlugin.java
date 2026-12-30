@@ -296,8 +296,10 @@ public class LocalBackendPlugin extends Plugin {
     }
 
     private AudioSelection resolvePreferredAudioStreamOnce(String videoUrl) throws Exception {
-        Log.d(TAG, "Extracting stream for: " + videoUrl);
+        long started = System.currentTimeMillis();
+        Log.i(TAG, "Stream extraction started; url=" + videoUrl);
         StreamInfo info = StreamInfo.getInfo(ServiceList.YouTube, videoUrl);
+        Log.i(TAG, "StreamInfo loaded in " + (System.currentTimeMillis() - started) + " ms");
         List<AudioStream> audioStreams = info.getAudioStreams();
 
         if (audioStreams == null || audioStreams.isEmpty()) {
