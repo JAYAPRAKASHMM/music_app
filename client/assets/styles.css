@@ -811,6 +811,30 @@ select:focus-visible {
   background: rgba(0, 0, 0, 0.72);
 }
 
+.voice-bot-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 6px 10px;
+  border: 1px solid rgba(38, 192, 90, 0.28);
+  border-radius: 999px;
+  background: rgba(38, 192, 90, 0.09);
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.voice-bot-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(38, 192, 90, 0.55);
+}
+
 .voice-progress-close {
   width: 100%;
   min-height: 44px;

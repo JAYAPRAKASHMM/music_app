@@ -182,8 +182,12 @@
   </main>
 
   <dialog class="voice-progress-dialog" id="voice-progress-dialog" aria-live="polite" aria-labelledby="voice-progress-title">
-    <h2 id="voice-progress-title">Listening</h2>
-    <p id="voice-progress-message">Say "MusicJP" and a command.</p>
+    <div class="voice-bot-status">
+      <span class="voice-bot-dot"></span>
+      <span id="voice-bot-state">Listening</span>
+    </div>
+    <h2 id="voice-progress-title">MusicJP</h2>
+    <p id="voice-progress-message">Say “MusicJP” and a command.</p>
     <p id="voice-heard-message" class="voice-heard hidden"></p>
     <button id="voice-progress-close" type="button" class="voice-progress-close">Close</button>
   </dialog>
@@ -247,6 +251,14 @@
              <button id="reset-api-key" style="background:none; border:none; color:var(--primary); font-size:0.8rem; cursor:pointer;">Reset</button>
           </label>
           <input id="config-api-key" type="password" placeholder="Enter your YouTube API key" style="width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:var(--bg-main); color:white; font-family:inherit;">
+        </div>
+
+        <div>
+          <label style="display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:0.95rem; color:var(--text-main);">
+            <span>Listen for “MusicJP” automatically</span>
+            <input id="config-voice-listener" type="checkbox" checked style="width:20px; height:20px; accent-color:var(--accent);">
+          </label>
+          <p style="margin:6px 0 0; font-size:0.82rem; color:var(--text-muted);">Starts after permissions while MusicJP is open.</p>
         </div>
 
       </div>

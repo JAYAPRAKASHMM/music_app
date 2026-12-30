@@ -16,6 +16,15 @@ const AppConfig = (() => {
     set trendingLimit(val) { const s = getSaved(); s.trendingLimit = val; save(s); },
     get minDuration() { return parseInt(getSaved().minDuration || window.MONIFY_CONFIG.minDurationSeconds || 120, 10); },
     set minDuration(val) { const s = getSaved(); s.minDuration = val; save(s); },
+    get voiceListenerEnabled() {
+      const saved = getSaved();
+      return saved.voiceListenerEnabled !== false;
+    },
+    set voiceListenerEnabled(val) {
+      const s = getSaved();
+      s.voiceListenerEnabled = Boolean(val);
+      save(s);
+    },
     reset(key) { 
        const s = getSaved(); 
        if (key) { delete s[key]; } else { Object.keys(s).forEach(k => delete s[k]); }
@@ -780,6 +789,8 @@ document.getElementById('open-config-btn')?.addEventListener('click', () => {
   document.getElementById('config-trending-limit').value = AppConfig.trendingLimit;
   document.getElementById('config-default-url').value = AppConfig.defaultSong?.url || '';
   document.getElementById('config-api-key').value = AppConfig.youtubeApiKey ? '••••••••••••' : '';
+  const listenerToggle = document.getElementById('config-voice-listener');
+  if (listenerToggle) listenerToggle.checked = AppConfig.voiceListenerEnabled;
   modal.classList.remove('hidden');
   lucide.createIcons();
 });
@@ -823,6 +834,13 @@ document.getElementById('save-settings-btn')?.addEventListener('click', async ()
   const tL = parseInt(document.getElementById('config-trending-limit').value, 10);
   const rawUrl = document.getElementById('config-default-url').value.trim();
   const apiKey = document.getElementById('config-api-key').value.trim();
+  const listenerEnabled = document.getElementById('config-voice-listener')?.checked ?? true;
+  AppConfig.voiceListenerEnabled = listenerEnabled;
+  if (listenerEnabled) {
+    window.Capacitor?.Plugins?.VoiceControlPlugin?.startSession?.().catch(() => {});
+  } else {
+    window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
+  }
 
   if (minD > 0) AppConfig.minDuration = minD;
   if (tQ) AppConfig.trendingQuery = tQ;
@@ -1147,6 +1165,7 @@ const voiceProgressTitle = document.getElementById('voice-progress-title');
 const voiceProgressMessage = document.getElementById('voice-progress-message');
 const voiceHeardMessage = document.getElementById('voice-heard-message');
 const voiceProgressClose = document.getElementById('voice-progress-close');
+const voiceBotState = document.getElementById('voice-bot-state');
 const voiceSession = window.MusicJPVoice?.VoiceCommandSession
   ? new window.MusicJPVoice.VoiceCommandSession(8000)
   : null;
@@ -1188,6 +1207,12 @@ function showVoiceProgress(title, message, heard = '') {
   clearTimeout(voiceProgressTimer);
   voiceProgressTitle.textContent = title;
   voiceProgressMessage.textContent = message;
+  if (voiceBotState) {
+    if (/heard|ready|listening/i.test(title)) voiceBotState.textContent = /heard/i.test(title) ? 'Heard' : 'Listening';
+    else if (/finding|searching|checking|execut/i.test(title)) voiceBotState.textContent = 'Executing';
+    else if (/now playing|playing|resumed|paused|stopped|updated/i.test(title)) voiceBotState.textContent = 'Complete';
+    else if (/not recognized|no playable|failed|denied|unavailable/i.test(title)) voiceBotState.textContent = 'Needs help';
+  }
   voiceHeardMessage.textContent = heard ? `Heard: "${heard}"` : '';
   voiceHeardMessage.classList.toggle('hidden', !heard);
   if (!voiceProgressDialog.open) voiceProgressDialog.showModal();
@@ -1424,9 +1449,7 @@ async function startVoiceRecognition(options = {}) {
       'Speech recognition stopped',
       event.error === 'not-allowed'
         ? 'Microphone permission is blocked. Allow it in Android Settings.'
-        : event.error === 'no-speech'
-          ? 'No speech detected. Tap the mic and try again.'
-          : `Speech recognition error: ${event.error}`
+        : `Speech recognition error: ${event.error}`
     );
     closeVoiceProgress(event.error === 'no-speech' ? 2200 : 3500);
   };
@@ -1471,8 +1494,6 @@ nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: v
     if (voiceState === 'state' && message?.includes('no speech match')) {
       nativeVoiceActive = false;
       voiceControlBtn?.classList.remove('listening');
-      showVoiceProgress('No speech detected', 'Tap the mic and try once more.');
-      closeVoiceProgress(2200);
       if (musicWasPlayingBeforeVoice && elements.audio.paused) {
         elements.audio.play().catch(() => {});
         setPlaying(true);
