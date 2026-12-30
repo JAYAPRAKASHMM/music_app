@@ -1154,6 +1154,7 @@ let localSongCache = null;
 let localSongCacheAt = 0;
 let voiceProgressTimer = null;
 let followUpVoiceListening = false;
+let nativeVoiceActive = false;
 
 function showVoiceProgress(title, message, heard = '') {
   if (!voiceProgressDialog) return;
@@ -1291,6 +1292,20 @@ async function handleVoiceCommand(command) {
 }
 
 async function startVoiceRecognition(options = {}) {
+  const nativeVoice = window.Capacitor?.Plugins?.VoiceControlPlugin;
+  if (nativeVoice && !options.silentDialog) {
+    showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
+    try {
+      await nativeVoice.startSession();
+      nativeVoiceActive = true;
+      voiceControlBtn?.classList.add('listening');
+      return;
+    } catch (error) {
+      showVoiceProgress('Voice unavailable', error?.message || 'Could not start native voice recognition.');
+      closeVoiceProgress(3500);
+      return;
+    }
+  }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     showVoiceProgress('Voice unavailable', 'Android speech recognition is not available in this WebView.');
@@ -1361,11 +1376,41 @@ async function startVoiceRecognition(options = {}) {
 }
 
 voiceControlBtn?.addEventListener('click', () => {
-  showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
-  startVoiceRecognition();
+  if (nativeVoiceActive) {
+    window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
+    nativeVoiceActive = false;
+    voiceControlBtn?.classList.remove('listening');
+    showVoiceProgress('Voice control stopped', 'Tap the mic to listen again.');
+    closeVoiceProgress(2200);
+  } else {
+    showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
+    startVoiceRecognition();
+  }
 });
 voiceProgressClose?.addEventListener('click', () => {
   if (voiceProgressDialog?.open) voiceProgressDialog.close();
+});
+
+const nativeVoicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
+nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: voiceState, errorCode }) => {
+  if (voiceState === 'state') {
+    if (message === 'Voice listening stopped') {
+      nativeVoiceActive = false;
+      voiceControlBtn?.classList.remove('listening');
+    }
+    return;
+  }
+  if (transcript) {
+    console.info('[MusicJP native voice] Recognition result:', transcript);
+    showVoiceProgress('Heard you', transcript, transcript);
+    handleVoiceCommand(transcript).catch((error) => {
+      showVoiceProgress('Voice command failed', error?.message || 'Could not complete the command.');
+      closeVoiceProgress(3000);
+    });
+  } else if (voiceState === 'error') {
+    showVoiceProgress('Speech recognition stopped', message || `Speech recognition error ${errorCode}`);
+    closeVoiceProgress(3500);
+  }
 });
 
 const permissionDialog = document.getElementById('permission-dialog');
