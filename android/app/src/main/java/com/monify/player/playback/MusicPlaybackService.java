@@ -29,6 +29,7 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 
+
 import com.monify.player.MainActivity;
 import com.monify.player.R;
 import com.monify.player.voice.VoiceControlService;
@@ -238,13 +239,11 @@ public class MusicPlaybackService extends MediaBrowserService {
                     handler.removeCallbacks(prepareWatchdog);
                     prepared = true;
                     Log.i(TAG, "ExoPlayer ready in " + (System.currentTimeMillis() - playbackStartedAt) + " ms");
-                    if (requestFocus()) {
-                        player.play();
-                        publishState(true);
-                        updateNotification(true);
-                        handler.removeCallbacks(progressTask);
-                        handler.post(progressTask);
-                    }
+                    player.play();
+                    publishState(true);
+                    updateNotification(true);
+                    handler.removeCallbacks(progressTask);
+                    handler.post(progressTask);
                 } else if (playbackState == Player.STATE_ENDED) {
                     publish("ended", false, duration(), duration());
                     stopPlayback(false);

@@ -109,8 +109,6 @@ const state = {
 const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession(8000);
 let voiceProgressTimer = null;
 let lastVoiceTranscript = '';
-let wakeAudioContext = null;
-let lastWakeBeepAtMs = 0;
 const downloadedSongIndex = new window.MusicJPLocalSongLibrary.LocalSongLibraryCache(async () => {
   const response = await window.Capacitor.Plugins.LocalBackendPlugin.getSavedSongsFast();
   return response.songs || [];
@@ -122,30 +120,6 @@ function logVoiceActivity(type, message) {
   catch (error) { console.warn('Could not write local voice activity:', error); }
 }
 
-function playWakeBeep() {
-  const now = Date.now();
-  if (now - lastWakeBeepAtMs < 60000) return;
-  lastWakeBeepAtMs = now;
-  try {
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContext) return;
-    wakeAudioContext ||= new AudioContext();
-    if (wakeAudioContext.state === 'suspended') wakeAudioContext.resume().catch(() => {});
-    const oscillator = wakeAudioContext.createOscillator();
-    const gain = wakeAudioContext.createGain();
-    oscillator.frequency.value = 880;
-    oscillator.type = 'sine';
-    gain.gain.value = 0.40;
-    gain.gain.setValueAtTime(0.40, wakeAudioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, wakeAudioContext.currentTime + 0.14);
-    oscillator.connect(gain);
-    gain.connect(wakeAudioContext.destination);
-    oscillator.start();
-    oscillator.stop(wakeAudioContext.currentTime + 0.14);
-  } catch (error) {
-    console.warn('[MusicJP voice] WebAudio wake beep failed:', error);
-  }
-}
 
 function setVoiceStatus(message, kind = 'listening') {
   if (!elements.voiceStatus || !elements.voiceStatusMessage) return;
@@ -973,7 +947,6 @@ async function handleVoiceCommand(command) {
     showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', 'awaiting', command);
     logVoiceActivity('wake_detected', `Heard “${command}”; waiting for command`);
     console.info('[MusicJP voice] Wake phrase detected:', command);
-    playWakeBeep();
     finishVoiceProgress(8000);
     return;
   }
