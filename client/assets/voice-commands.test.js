@@ -30,6 +30,8 @@ test('requires the MusicJP activation phrase and parses command variations', () 
   assert.equal(parseVoiceCommand('boss').requiresActivation, true);
   assert.equal(parseVoiceCommand('MusicJP').type, 'activation');
   assert.equal(parseVoiceCommand('play a song', { allowUnprefixed: true }).type, 'playLocalRandom');
+  assert.equal(parseVoiceCommand('play song').requiresActivation, true);
+  assert.equal(parseVoiceCommand('play music').requiresActivation, true);
   assert.equal(parseVoiceCommand('MusicJP make me a sandwich').type, 'unknown');
 });
 

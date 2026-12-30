@@ -98,6 +98,8 @@ const state = {
   nativeDurationSeconds: 0,
   voiceSessionActive: false,
   voicePlaybackPending: false,
+  streamFallbackUrls: [],
+  voiceStreamFallbackIndex: 0,
   voicePlaybackRequestedAt: 0,
   nativeLoadingStartedAt: 0,
   voiceOnlineStartedAt: 0,
@@ -657,7 +659,10 @@ async function requestNativeStreamUrl(videoUrl) {
     throw new Error('LocalBackendPlugin returned an empty or invalid stream URL string');
   }
 
-  return trimmedUrl;
+  const fallbackUrls = Array.isArray(result.fallbackUrls)
+    ? result.fallbackUrls.map((item) => String(item || '').trim()).filter(Boolean)
+    : [];
+  return { url: trimmedUrl, fallbackUrls };
 }
 
 async function resolveStreamUrl(videoUrl) {
@@ -666,22 +671,31 @@ async function resolveStreamUrl(videoUrl) {
   if (cached && cached.expiresAt > Date.now()) {
     console.info('[MusicJP performance] stream URL reused from cache');
     logVoiceActivity('stream_cache', `Reused resolved stream URL for ${normalizedUrl}`);
+    state.streamFallbackUrls = cached.fallbackUrls || [];
     return cached.url;
   }
   if (hasNativeBackend()) {
     try {
       const startedAt = Date.now();
-      const url = await requestNativeStreamUrl(normalizedUrl);
+      const resolved = await requestNativeStreamUrl(normalizedUrl);
+      const url = typeof resolved === 'string' ? resolved : resolved.url;
+      const fallbackUrls = typeof resolved === 'string' ? [] : (resolved.fallbackUrls || []);
       const elapsedMs = Date.now() - startedAt;
       console.info(`[MusicJP performance] native stream resolution took ${elapsedMs} ms`);
       logVoiceActivity('stream_resolve', `Native stream resolution took ${elapsedMs} ms`);
-      state.streamUrlCache.set(normalizedUrl, { url, expiresAt: Date.now() + 10 * 60 * 1000 });
+      state.streamUrlCache.set(normalizedUrl, { url, fallbackUrls, expiresAt: Date.now() + 10 * 60 * 1000 });
+      state.streamFallbackUrls = fallbackUrls;
       return url;
     } catch (error) {
       if (shouldRetryNativeResolve(error)) {
         console.warn('Retrying transient native stream resolution failure:', error);
         await wait(250);
-        return requestNativeStreamUrl(videoUrl);
+        const retried = await requestNativeStreamUrl(normalizedUrl);
+        const url = typeof retried === 'string' ? retried : retried.url;
+        const fallbackUrls = typeof retried === 'string' ? [] : (retried.fallbackUrls || []);
+        state.streamFallbackUrls = fallbackUrls;
+        state.streamUrlCache.set(normalizedUrl, { url, fallbackUrls, expiresAt: Date.now() + 10 * 60 * 1000 });
+        return url;
       }
 
       console.error('LocalBackendPlugin getStreamUrl failed:', error);
@@ -697,7 +711,7 @@ async function startPlayback(resolvedOverride = null) {
     return;
   }
 
-
+  state.voiceStreamFallbackIndex = 0;
   setLoading(true);
   state.nativeDurationSeconds = 0;
   setPlayerStatus('Starting stream...');
@@ -908,10 +922,8 @@ async function handleVoiceCommand(command) {
   const decision = voiceCommandSession.accept(command);
   const parsed = decision.parsed;
   if (!decision.accepted && decision.requiresActivation) {
-    setVoiceStatus('Say MusicJP before a command', 'ignored');
-    showVoiceProgress('Waiting for MusicJP', 'Say “MusicJP” before a command.', 'ignored', command);
-    finishVoiceProgress(2200);
-    logVoiceActivity('ignored', `Heard “${command}” without the MusicJP activation phrase`);
+    logVoiceActivity('ignored', `Heard “${command}”; no action without a MusicJP wake`);
+    console.info('[MusicJP voice] Ignored unactivated transcript:', command);
     return;
   }
   if (decision.activated) {
@@ -1505,6 +1517,22 @@ if (nativePlayback?.addListener) {
       setLoading(false);
       setPlaying(false);
       state.nativeHasSource = false;
+      const nextFallback = state.streamFallbackUrls[state.voiceStreamFallbackIndex];
+      if (nextFallback) {
+        state.voiceStreamFallbackIndex += 1;
+        console.warn('[MusicJP playback] Retrying alternate direct stream candidate');
+        logVoiceActivity('playback_fallback', 'Retrying alternate direct audio stream');
+        setLoading(true);
+        getNativePlayback()?.play({
+          url: nextFallback,
+          title: state.selectedVideo?.title || 'Unknown title',
+          artist: state.selectedVideo?.channelTitle || ''
+        }).catch((retryError) => {
+          console.error('[MusicJP playback] Alternate stream retry failed:', retryError);
+        });
+        return;
+      }
+      state.voiceStreamFallbackIndex = 0;
       setPlayerStatus(error || 'Playback failed. Try another song.');
       if (state.voicePlaybackPending) {
         state.voicePlaybackPending = false;

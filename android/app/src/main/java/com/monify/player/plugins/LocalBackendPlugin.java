@@ -9,6 +9,7 @@ import android.provider.MediaStore;
 import android.util.Log;
 
 import com.getcapacitor.JSObject;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -101,6 +102,9 @@ public class LocalBackendPlugin extends Plugin {
                 result.put("url", selection.url);
                 result.put("mimeType", selection.mimeType);
                 result.put("extension", selection.extension);
+                JSArray fallbackUrls = new JSArray();
+                for (String fallbackUrl : selection.fallbackUrls) fallbackUrls.put(fallbackUrl);
+                result.put("fallbackUrls", fallbackUrls);
                 call.resolve(result);
             } catch (Exception e) {
                 String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
@@ -350,11 +354,17 @@ public class LocalBackendPlugin extends Plugin {
         String streamUrl = selectedStream.getContent();
         String extension = inferExtension(selectedStream.getFormat());
         String mimeType = inferMimeType(extension);
+        List<String> fallbackUrls = new ArrayList<>();
+        for (AudioStream stream : audioStreams) {
+            if (stream == selectedStream || !stream.isUrl() || stream.getContent() == null) continue;
+            String candidate = stream.getContent();
+            if (!candidate.isEmpty() && fallbackUrls.size() < 3) fallbackUrls.add(candidate);
+        }
 
         Log.d(TAG, "Resolved audio stream format=" + extension + " url="
                 + streamUrl.substring(0, Math.min(100, streamUrl.length())));
 
-        return new AudioSelection(streamUrl, extension, mimeType);
+        return new AudioSelection(streamUrl, extension, mimeType, fallbackUrls);
     }
 
     private static String sanitizeFileName(String rawValue) {
@@ -405,11 +415,17 @@ public class LocalBackendPlugin extends Plugin {
         final String url;
         final String extension;
         final String mimeType;
+        final List<String> fallbackUrls;
 
         AudioSelection(String url, String extension, String mimeType) {
+            this(url, extension, mimeType, new ArrayList<String>());
+        }
+
+        AudioSelection(String url, String extension, String mimeType, List<String> fallbackUrls) {
             this.url = url;
             this.extension = extension;
             this.mimeType = mimeType;
+            this.fallbackUrls = fallbackUrls;
         }
     }
 
