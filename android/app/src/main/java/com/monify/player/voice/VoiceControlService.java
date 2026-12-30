@@ -238,27 +238,13 @@ public class VoiceControlService extends Service {
         return normalized.equals("music jp")
                 || normalized.equals("musicjp")
                 || normalized.equals("hey music jp")
-                || normalized.equals("hey musicjp")
-                || normalized.startsWith("music jp play ")
-                || normalized.startsWith("musicjp play ")
-                || normalized.startsWith("hey music jp play ")
-                || normalized.startsWith("hey musicjp play ")
-                || normalized.startsWith("music jp pause")
-                || normalized.startsWith("musicjp pause")
-                || normalized.startsWith("music jp resume")
-                || normalized.startsWith("musicjp resume")
-                || normalized.startsWith("music jp stop")
-                || normalized.startsWith("musicjp stop")
-                || normalized.startsWith("music jp next")
-                || normalized.startsWith("musicjp next")
-                || normalized.startsWith("music jp previous")
-                || normalized.startsWith("musicjp previous");
+                || normalized.equals("hey musicjp");
     }
 
     private void playWakeBeep() {
         main.post(() -> {
             long now = System.currentTimeMillis();
-            if (now - lastWakeBeepAtMs < 30000) {
+            if (now - lastWakeBeepAtMs < 60000) {
                 Log.i(TAG, "Wake beep suppressed during repeat cooldown");
                 return;
             }

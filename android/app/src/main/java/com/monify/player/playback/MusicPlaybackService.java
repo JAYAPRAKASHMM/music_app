@@ -51,6 +51,12 @@ public class MusicPlaybackService extends MediaBrowserService {
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
     private boolean prepared;
+    private final Runnable prepareWatchdog = () -> {
+        if (!prepared) {
+            Log.w(TAG, "MediaPlayer prepare timed out after 12 seconds");
+            failPlayback("Audio preparation timed out");
+        }
+    };
     private boolean resumeOnFocusGain;
     private boolean duckedForVoice;
     private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
@@ -220,6 +226,7 @@ public class MusicPlaybackService extends MediaBrowserService {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build());
         player.setOnPreparedListener(mp -> {
+            handler.removeCallbacks(prepareWatchdog);
             Log.i(TAG, "MediaPlayer prepared in " + (System.currentTimeMillis() - playbackStartedAt) + " ms");
             prepared = true;
             mp.start();
@@ -233,6 +240,7 @@ public class MusicPlaybackService extends MediaBrowserService {
             stopPlayback(false);
         });
         player.setOnErrorListener((mp, what, extra) -> {
+            handler.removeCallbacks(prepareWatchdog);
             Log.e(TAG, "MediaPlayer failed what=" + what + " extra=" + extra
                     + " url=" + mediaUrl.substring(0, Math.min(160, mediaUrl.length())));
             failPlayback("Unable to play this audio stream (Android " + what + "/" + extra + ")");
@@ -250,10 +258,14 @@ public class MusicPlaybackService extends MediaBrowserService {
                 headers.put("Accept", "*/*");
                 headers.put("Accept-Encoding", "identity");
                 headers.put("Connection", "keep-alive");
+                headers.put("Range", "bytes=0-");
                 player.setDataSource(this, source, headers);
             }
             player.prepareAsync();
+            handler.removeCallbacks(prepareWatchdog);
+            handler.postDelayed(prepareWatchdog, 12000);
         } catch (Exception error) {
+            handler.removeCallbacks(prepareWatchdog);
             Log.e(TAG, "Could not open audio source", error);
             failPlayback("Unable to open this audio source");
         }

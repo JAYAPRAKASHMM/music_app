@@ -35,6 +35,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 
 import android.Manifest;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -60,8 +66,13 @@ import com.getcapacitor.PermissionState;
 )
 public class LocalBackendPlugin extends Plugin {
     private static final String TAG = "LocalBackendPlugin";
+    static {
+        System.setProperty("java.net.preferIPv4Stack", "true");
+    }
     private static final long STREAM_CACHE_TTL_MS = 10 * 60 * 1000L;
     private final Map<String, CachedStream> streamCache = new HashMap<>();
+    private final Map<String, Future<AudioSelection>> streamResolutionJobs = new HashMap<>();
+    private final ExecutorService streamResolver = Executors.newCachedThreadPool();
     private static final String USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
             "AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -291,7 +302,33 @@ public class LocalBackendPlugin extends Plugin {
                 streamCache.remove(videoUrl);
             }
         }
+        Future<AudioSelection> job;
+        synchronized (streamResolutionJobs) {
+            job = streamResolutionJobs.get(videoUrl);
+            if (job == null) {
+                job = streamResolver.submit(() -> resolvePreferredAudioStreamInternal(videoUrl));
+                streamResolutionJobs.put(videoUrl, job);
+            } else {
+                Log.i(TAG, "Stream URL reused shared native extraction");
+            }
+        }
+        try {
+            AudioSelection selection = job.get(30, TimeUnit.SECONDS);
+            synchronized (streamResolutionJobs) { streamResolutionJobs.remove(videoUrl); }
+            return selection;
+        } catch (TimeoutException timeout) {
+            job.cancel(true);
+            synchronized (streamResolutionJobs) { streamResolutionJobs.remove(videoUrl); }
+            throw new IOException("Stream extraction timed out after 30 seconds", timeout);
+        } catch (ExecutionException failure) {
+            synchronized (streamResolutionJobs) { streamResolutionJobs.remove(videoUrl); }
+            Throwable cause = failure.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            throw new IOException("Stream extraction failed", cause);
+        }
+    }
 
+    private AudioSelection resolvePreferredAudioStreamInternal(String videoUrl) throws Exception {
         final int maxAttempts = 2;
         Exception lastException = null;
 
