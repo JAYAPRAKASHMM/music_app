@@ -233,8 +233,9 @@ public class MusicPlaybackService extends MediaBrowserService {
             stopPlayback(false);
         });
         player.setOnErrorListener((mp, what, extra) -> {
-            Log.e(TAG, "MediaPlayer failed: " + what + "/" + extra);
-            failPlayback("Unable to play this audio stream");
+            Log.e(TAG, "MediaPlayer failed what=" + what + " extra=" + extra
+                    + " url=" + mediaUrl.substring(0, Math.min(160, mediaUrl.length())));
+            failPlayback("Unable to play this audio stream (Android " + what + "/" + extra + ")");
             return true;
         });
         try {
@@ -244,6 +245,11 @@ public class MusicPlaybackService extends MediaBrowserService {
             } else {
                 Map<String, String> headers = new HashMap<>();
                 headers.put("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36");
+                headers.put("Referer", "https://www.youtube.com/");
+                headers.put("Origin", "https://www.youtube.com");
+                headers.put("Accept", "*/*");
+                headers.put("Accept-Encoding", "identity");
+                headers.put("Connection", "keep-alive");
                 player.setDataSource(this, source, headers);
             }
             player.prepareAsync();

@@ -14,6 +14,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.content.pm.ServiceInfo;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -46,6 +48,7 @@ public class VoiceControlService extends Service {
     private int retryCount;
     private long generation;
     private boolean receiverRegistered;
+    private ToneGenerator wakeTone;
     private final BroadcastReceiver commandReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
@@ -169,6 +172,7 @@ public class VoiceControlService extends Service {
                 retryCount = 0;
                 String transcript = matches.get(0);
                 Log.i(TAG, "Recognition result received; transcript=\"" + transcript + "\"");
+                if (isWakePhrase(transcript)) playWakeBeep();
                 emit("result", transcript, "Heard: \"" + transcript + "\"");
                 scheduleRecognition(350);
             });
@@ -211,6 +215,47 @@ public class VoiceControlService extends Service {
         emit(event, transcript, message, Integer.MIN_VALUE);
     }
 
+    private boolean isWakePhrase(String transcript) {
+        if (transcript == null) return false;
+        String normalized = transcript.toLowerCase(Locale.US)
+                .replaceAll("[^a-z0-9]+", " ").trim();
+        return normalized.equals("music jp")
+                || normalized.equals("musicjp")
+                || normalized.startsWith("music jp ")
+                || normalized.startsWith("musicjp ")
+                || normalized.startsWith("hey music jp ")
+                || normalized.startsWith("hey musicjp ");
+    }
+
+    private void playWakeBeep() {
+        main.post(() -> {
+            try {
+                if (wakeTone != null) {
+                    wakeTone.release();
+                    wakeTone = null;
+                }
+                ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 40);
+                wakeTone = tone;
+                if (!tone.startTone(ToneGenerator.TONE_PROP_BEEP, 140)) {
+                    Log.w(TAG, "Native wake beep startTone returned false");
+                    tone.release();
+                    wakeTone = null;
+                    return;
+                }
+                Log.i(TAG, "Native wake beep started at 40 percent");
+                main.postDelayed(() -> {
+                    if (wakeTone == tone) {
+                        tone.stopTone();
+                        tone.release();
+                        wakeTone = null;
+                    }
+                }, 200);
+            } catch (RuntimeException exception) {
+                Log.w(TAG, "Native wake beep failed", exception);
+            }
+        });
+    }
+
     private void emit(String event, String transcript, String message, int errorCode) {
         Intent intent = new Intent(ACTION_EVENT).setPackage(getPackageName());
         intent.putExtra("event", event);
@@ -248,6 +293,11 @@ public class VoiceControlService extends Service {
         voiceSessionActive = false;
         generation++;
         main.removeCallbacksAndMessages(null);
+        if (wakeTone != null) {
+            try { wakeTone.release(); }
+            catch (RuntimeException exception) { Log.w(TAG, "Wake beep cleanup failed", exception); }
+            wakeTone = null;
+        }
         if (recognizer != null) {
             try { recognizer.cancel(); recognizer.destroy(); }
             catch (RuntimeException exception) { Log.w(TAG, "Recognizer destroy failed", exception); }

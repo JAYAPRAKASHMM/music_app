@@ -904,15 +904,6 @@ async function handleVoiceCommand(command) {
     showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', 'awaiting', command);
     logVoiceActivity('wake_detected', `Heard “${command}”; waiting for command`);
     console.info('[MusicJP voice] Wake phrase detected:', command);
-    try {
-      window.Capacitor?.Plugins?.VoiceControlPlugin?.playWakeBeep?.().catch((error) => {
-        console.warn('[MusicJP voice] wake beep was unavailable:', error);
-        logVoiceActivity('beep_error', String(error?.message || error));
-      });
-    } catch (error) {
-      console.warn('[MusicJP voice] wake beep invocation failed:', error);
-      logVoiceActivity('beep_error', String(error?.message || error));
-    }
     finishVoiceProgress(8000);
     return;
   }
@@ -1208,7 +1199,7 @@ document.getElementById('open-config-btn')?.addEventListener('click', () => {
   document.getElementById('config-trending-query').value = AppConfig.trendingQuery;
   document.getElementById('config-trending-limit').value = AppConfig.trendingLimit;
   document.getElementById('config-default-url').value = AppConfig.defaultSong?.url || '';
-  document.getElementById('config-api-key').value = AppConfig.youtubeApiKey ? '••••••••••••' : '';
+  document.getElementById('config-api-key').value = AppConfig.youtubeApiKey || '';
   modal.classList.remove('hidden');
   lucide.createIcons();
 });
@@ -1251,30 +1242,59 @@ document.getElementById('save-settings-btn')?.addEventListener('click', async ()
   const tQ = document.getElementById('config-trending-query').value.trim();
   const tL = parseInt(document.getElementById('config-trending-limit').value, 10);
   const rawUrl = document.getElementById('config-default-url').value.trim();
-  const apiKey = document.getElementById('config-api-key').value.trim();
+  const apiKeyInput = document.getElementById('config-api-key');
+  const apiKey = apiKeyInput.value.trim();
+  const saveButton = document.getElementById('save-settings-btn');
 
-  if (minD > 0) AppConfig.minDuration = minD;
-  if (tQ) AppConfig.trendingQuery = tQ;
-  if (tL > 0) AppConfig.trendingLimit = tL;
-  if (apiKey) AppConfig.youtubeApiKey = apiKey;
-
-  if (rawUrl && rawUrl.includes('youtube.com')) {
-    try {
-      showTopToast('Resolving song metadata…');
-      const res = await fetch(`${getApiBaseUrl()}/api/resolve?url=${encodeURIComponent(rawUrl)}`);
-      const data = await res.json();
-      if (res.ok && data.title) {
-        AppConfig.defaultSong = {
-          id: data.id || '', title: data.title, channelTitle: data.channelTitle || '',
-          url: rawUrl, thumbnail: data.thumbnail || `https://img.youtube.com/vi/${data.id}/hqdefault.jpg`,
-          durationSeconds: data.durationSeconds || 0, note: 'user addicted to this shit🎵'
-        };
-      }
-    } catch(e) { console.error('resolve failed', e); }
+  if (!Number.isFinite(minD) || minD < 0) {
+    showTopToast('Minimum duration must be zero or greater');
+    return;
+  }
+  if (!tQ) {
+    showTopToast('Trending search query cannot be empty');
+    return;
+  }
+  if (!Number.isFinite(tL) || tL < 1) {
+    showTopToast('Trending limit must be at least 1');
+    return;
+  }
+  if (apiKey.includes('•')) {
+    showTopToast('Enter the API key again before saving');
+    return;
   }
 
-  document.getElementById('settings-modal')?.classList.add('hidden');
-  showTopToast('Settings saved! Restart app to apply all changes.');
+  saveButton.disabled = true;
+  saveButton.textContent = 'Saving...';
+  try {
+    AppConfig.minDuration = minD;
+    AppConfig.trendingQuery = tQ;
+    AppConfig.trendingLimit = tL;
+    if (apiKey) AppConfig.youtubeApiKey = apiKey;
+    else AppConfig.reset('youtubeApiKey');
+
+    if (rawUrl && (rawUrl.includes('youtube.com') || rawUrl.includes('youtu.be'))) {
+      try {
+        showTopToast('Resolving song metadata…');
+        const res = await fetch(`${getApiBaseUrl()}/api/resolve?url=${encodeURIComponent(rawUrl)}`);
+        const data = await res.json();
+        if (res.ok && data.title) {
+          AppConfig.defaultSong = {
+            id: data.id || '', title: data.title, channelTitle: data.channelTitle || '',
+            url: rawUrl, thumbnail: data.thumbnail || `https://img.youtube.com/vi/${data.id}/hqdefault.jpg`,
+            durationSeconds: data.durationSeconds || 0, note: 'Saved from MusicJP config'
+          };
+        }
+      } catch (error) {
+        console.error('Default song resolve failed:', error);
+      }
+    }
+
+    document.getElementById('settings-modal')?.classList.add('hidden');
+    showTopToast('Settings saved');
+  } finally {
+    saveButton.disabled = false;
+    saveButton.textContent = 'Save Settings';
+  }
 });
 
 // Clear Caches

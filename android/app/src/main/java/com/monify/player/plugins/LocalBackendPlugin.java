@@ -59,6 +59,8 @@ import com.getcapacitor.PermissionState;
 )
 public class LocalBackendPlugin extends Plugin {
     private static final String TAG = "LocalBackendPlugin";
+    private static final long STREAM_CACHE_TTL_MS = 10 * 60 * 1000L;
+    private final Map<String, CachedStream> streamCache = new HashMap<>();
     private static final String USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
             "AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -275,12 +277,27 @@ public class LocalBackendPlugin extends Plugin {
     }
 
     private AudioSelection resolvePreferredAudioStream(String videoUrl) throws Exception {
+        synchronized (streamCache) {
+            CachedStream cached = streamCache.get(videoUrl);
+            if (cached != null) {
+                if (System.currentTimeMillis() - cached.cachedAtMs < STREAM_CACHE_TTL_MS) {
+                    Log.i(TAG, "Stream URL reused from native cache");
+                    return cached.selection;
+                }
+                streamCache.remove(videoUrl);
+            }
+        }
+
         final int maxAttempts = 2;
         Exception lastException = null;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
-                return resolvePreferredAudioStreamOnce(videoUrl);
+                AudioSelection selection = resolvePreferredAudioStreamOnce(videoUrl);
+                synchronized (streamCache) {
+                    streamCache.put(videoUrl, new CachedStream(selection, System.currentTimeMillis()));
+                }
+                return selection;
             } catch (IllegalStateException e) {
                 lastException = e;
                 String msg = e.getMessage();
@@ -396,8 +413,18 @@ public class LocalBackendPlugin extends Plugin {
         }
     }
 
+    private static final class CachedStream {
+        final AudioSelection selection;
+        final long cachedAtMs;
+
+        CachedStream(AudioSelection selection, long cachedAtMs) {
+            this.selection = selection;
+            this.cachedAtMs = cachedAtMs;
+        }
+    }
+
     private static class SimpleDownloader extends Downloader {
-        private static final int TIMEOUT_MS = 15_000;
+        private static final int TIMEOUT_MS = 10_000;
 
         @Override
         public Response execute(Request request) throws IOException {
