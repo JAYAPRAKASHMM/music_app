@@ -76,7 +76,14 @@ public class VoiceControlService extends Service {
                 return;
             }
             if (recognizer == null) {
-                recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                if (Build.VERSION.SDK_INT >= 31
+                        && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                    recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+                    Log.i(TAG, "Using on-device speech recognition");
+                } else {
+                    recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                    Log.i(TAG, "Using network speech recognition");
+                }
             }
             recognizer.setRecognitionListener(new Listener(expected));
             Intent request = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
