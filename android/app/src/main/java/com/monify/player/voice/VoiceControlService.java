@@ -112,7 +112,8 @@ public class VoiceControlService extends Service {
                 listening = false;
                 Log.w(TAG, "Recognition error=" + error);
                 if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    scheduleRecognition(450);
+                    emit("state", "", "Listening stopped after no speech match", error);
+                    stopSession();
                     return;
                 }
                 emit("error", "", "Speech recognition error " + error, error);

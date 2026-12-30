@@ -1394,6 +1394,13 @@ voiceProgressClose?.addEventListener('click', () => {
 const nativeVoicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
 nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: voiceState, errorCode }) => {
   if (voiceState === 'state') {
+    if (voiceState === 'state' && message?.includes('no speech match')) {
+      nativeVoiceActive = false;
+      voiceControlBtn?.classList.remove('listening');
+      showVoiceProgress('No speech detected', 'Tap the mic and try once more.');
+      closeVoiceProgress(2200);
+      return;
+    }
     if (message === 'Voice listening stopped') {
       nativeVoiceActive = false;
       voiceControlBtn?.classList.remove('listening');
