@@ -104,6 +104,7 @@ const state = {
   nativeLoadingStartedAt: 0,
   voiceOnlineStartedAt: 0,
   streamUrlCache: new Map(),
+  streamUrlPromises: new Map(),
 };
 const voiceCommandSession = new window.MusicJPVoice.VoiceCommandSession(8000);
 let voiceProgressTimer = null;
@@ -674,8 +675,14 @@ async function resolveStreamUrl(videoUrl) {
     state.streamFallbackUrls = cached.fallbackUrls || [];
     return cached.url;
   }
+  const pending = state.streamUrlPromises.get(normalizedUrl);
+  if (pending) {
+    console.info('[MusicJP performance] stream resolution reused in-flight request');
+    return pending;
+  }
   if (hasNativeBackend()) {
-    try {
+    const resolution = (async () => {
+      try {
       const startedAt = Date.now();
       const resolved = await requestNativeStreamUrl(normalizedUrl);
       const url = typeof resolved === 'string' ? resolved : resolved.url;
@@ -686,20 +693,28 @@ async function resolveStreamUrl(videoUrl) {
       state.streamUrlCache.set(normalizedUrl, { url, fallbackUrls, expiresAt: Date.now() + 10 * 60 * 1000 });
       state.streamFallbackUrls = fallbackUrls;
       return url;
-    } catch (error) {
-      if (shouldRetryNativeResolve(error)) {
-        console.warn('Retrying transient native stream resolution failure:', error);
-        await wait(250);
-        const retried = await requestNativeStreamUrl(normalizedUrl);
-        const url = typeof retried === 'string' ? retried : retried.url;
-        const fallbackUrls = typeof retried === 'string' ? [] : (retried.fallbackUrls || []);
-        state.streamFallbackUrls = fallbackUrls;
-        state.streamUrlCache.set(normalizedUrl, { url, fallbackUrls, expiresAt: Date.now() + 10 * 60 * 1000 });
-        return url;
+      } catch (error) {
+        if (shouldRetryNativeResolve(error)) {
+          console.warn('Retrying transient native stream resolution failure:', error);
+          await wait(250);
+          const retried = await requestNativeStreamUrl(normalizedUrl);
+          const url = typeof retried === 'string' ? retried : retried.url;
+          const fallbackUrls = typeof retried === 'string' ? [] : (retried.fallbackUrls || []);
+          state.streamFallbackUrls = fallbackUrls;
+          state.streamUrlCache.set(normalizedUrl, { url, fallbackUrls, expiresAt: Date.now() + 10 * 60 * 1000 });
+          return url;
+        }
+        console.error('LocalBackendPlugin getStreamUrl failed:', error);
+        throw error;
       }
-
-      console.error('LocalBackendPlugin getStreamUrl failed:', error);
-      throw error;
+    })();
+    state.streamUrlPromises.set(normalizedUrl, resolution);
+    try {
+      return await resolution;
+    } finally {
+      if (state.streamUrlPromises.get(normalizedUrl) === resolution) {
+        state.streamUrlPromises.delete(normalizedUrl);
+      }
     }
   }
 

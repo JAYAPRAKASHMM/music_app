@@ -345,8 +345,16 @@ public class MusicPlaybackService extends MediaBrowserService {
 
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager notificationManager = getSystemService(NotificationManager.class);
+            NotificationChannel existing = notificationManager.getNotificationChannel(CHANNEL_ID);
+            if (existing != null && existing.getSound() != null) {
+                notificationManager.deleteNotificationChannel(CHANNEL_ID);
+            }
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Music playback", NotificationManager.IMPORTANCE_LOW);
             channel.setDescription("Playback controls for MusicJP");
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            channel.enableLights(false);
             getSystemService(NotificationManager.class).createNotificationChannel(channel);
         }
     }
@@ -359,6 +367,7 @@ public class MusicPlaybackService extends MediaBrowserService {
         builder.setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(artist.isEmpty() ? "MusicJP" : artist)
+                .setDefaults(0)
                 .setContentIntent(contentIntent)
                 .setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)

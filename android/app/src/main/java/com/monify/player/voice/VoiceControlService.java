@@ -200,6 +200,8 @@ public class VoiceControlService extends Service {
         Notification notification = builder.setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("MusicJP voice control is on")
                 .setContentText("Say MusicJP and a command. Tap Turn off to stop listening.")
+                .setDefaults(0)
+                .setOnlyAlertOnce(true)
                 .setContentIntent(contentIntent).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
                 .addAction(android.R.drawable.ic_media_pause, "Turn off", stopIntent).build();
         if (Build.VERSION.SDK_INT >= 29) {
@@ -212,10 +214,16 @@ public class VoiceControlService extends Service {
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = getSystemService(NotificationManager.class);
-            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-                manager.createNotificationChannel(new NotificationChannel(CHANNEL_ID,
-                        "Voice control", NotificationManager.IMPORTANCE_LOW));
+            NotificationChannel existing = manager.getNotificationChannel(CHANNEL_ID);
+            if (existing != null && existing.getSound() != null) {
+                manager.deleteNotificationChannel(CHANNEL_ID);
             }
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
+                    "Voice control", NotificationManager.IMPORTANCE_LOW);
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            channel.enableLights(false);
+            manager.createNotificationChannel(channel);
         }
     }
 
