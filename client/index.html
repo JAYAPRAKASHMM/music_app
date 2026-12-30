@@ -28,6 +28,9 @@
         <i data-lucide="search"></i>
         <span>Search</span>
       </button>
+      <button class="voice-trigger" id="voice-control" type="button" title="Start voice command" aria-label="Start voice command">
+        <i data-lucide="mic"></i>
+      </button>
     </header>
 
     <section class="player-card">
@@ -175,14 +178,21 @@
     </section>
   </main>
 
-  <div id="settings-modal" class="modal hidden" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:1000; display:flex; padding:20px; justify-content:center; align-items:flex-start; overflow-y:auto;">
-    <div style="background:var(--bg-card); padding:24px; border-radius:12px; width:100%; max-width:400px; margin-top:10vh;">
+  <dialog class="voice-progress-dialog" id="voice-progress-dialog" aria-live="polite" aria-labelledby="voice-progress-title">
+    <h2 id="voice-progress-title">Listening</h2>
+    <p id="voice-progress-message">Say "MusicJP" and a command.</p>
+    <p id="voice-heard-message" class="voice-heard hidden"></p>
+    <button id="voice-progress-close" type="button" class="voice-progress-close">Close</button>
+  </dialog>
+
+  <div id="settings-modal" class="modal hidden settings-modal">
+    <div class="settings-dialog">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
         <h2 style="margin:0; font-size:1.2rem;">Configuration</h2>
         <button id="close-settings-btn" style="background:none; border:none; color:white; cursor:pointer;"><i data-lucide="x"></i></button>
       </div>
 
-      <div style="display:flex; flex-direction:column; gap:16px;">
+      <div class="settings-fields">
         <div>
           <label style="display:flex; justify-content:space-between; font-size:0.9rem; margin-bottom:6px; color:var(--text-muted);">Ignore videos shorter than (sec)
              <button id="reset-min-duration" style="background:none; border:none; color:var(--primary); font-size:0.8rem; cursor:pointer;">Reset</button>
@@ -218,7 +228,9 @@
           <input id="config-api-key" type="password" placeholder="Enter your YouTube API key" style="width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:var(--bg-main); color:white; font-family:inherit;">
         </div>
 
-        <button id="save-settings-btn" style="background:var(--primary); color:black; border:none; padding:12px; border-radius:8px; font-weight:600; font-size:1rem; cursor:pointer; margin-top:8px;">Apply Settings</button>
+      </div>
+      <div class="settings-footer">
+        <button id="save-settings-btn" type="button">Save Settings</button>
       </div>
     </div>
   </div>
@@ -229,6 +241,7 @@
   <audio id="audio-player"></audio>
   <input type="hidden" id="url-input">
   <script src="/assets/config.js?v=7"></script>
+  <script src="/assets/voice-commands.js?v=1"></script>
   <script src="/assets/app.js?v=7"></script>
 </body>
 

@@ -55,6 +55,52 @@ img {
   display: none !important;
 }
 
+.settings-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.8);
+}
+.settings-dialog {
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  box-sizing: border-box;
+}
+.settings-fields {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 2px;
+}
+.settings-footer {
+  flex: 0 0 auto;
+  padding-top: 14px;
+  background: var(--bg-card);
+}
+#save-settings-btn {
+  width: 100%;
+  min-height: 48px;
+  border: 2px solid #6ee7a0;
+  border-radius: 8px;
+  background: #26c05a;
+  color: #05210f;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(38, 192, 90, 0.28);
+}
+
 .view-container {
   width: min(560px, calc(100% - 24px));
   margin: 0 auto;
@@ -701,4 +747,49 @@ select:focus-visible {
 
 .menu-item-btn:hover {
   opacity: 0.75;
+}
+
+.voice-trigger {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.voice-trigger.listening {
+  color: #07110b;
+  background: var(--accent);
+  box-shadow: 0 0 18px rgba(38, 192, 90, 0.35);
+}
+
+.voice-progress-dialog {
+  width: min(92vw, 420px);
+  margin: auto;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  padding: 22px;
+  background: var(--bg-card);
+  color: var(--text-main);
+  text-align: center;
+  box-shadow: var(--shadow);
+}
+
+.voice-progress-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.voice-progress-close {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #07110b;
+  font-weight: 700;
+  cursor: pointer;
 }

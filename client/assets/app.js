@@ -1141,6 +1141,194 @@ downloadsNextPage?.addEventListener('click', () => {
   renderDownloadsPage(localDownloadsState.currentPage + 1, localDownloadsState.currentQuery);
 });
 
+const voiceControlBtn = document.getElementById('voice-control');
+const voiceProgressDialog = document.getElementById('voice-progress-dialog');
+const voiceProgressTitle = document.getElementById('voice-progress-title');
+const voiceProgressMessage = document.getElementById('voice-progress-message');
+const voiceHeardMessage = document.getElementById('voice-heard-message');
+const voiceProgressClose = document.getElementById('voice-progress-close');
+const voiceSession = window.MusicJPVoice?.VoiceCommandSession
+  ? new window.MusicJPVoice.VoiceCommandSession(8000)
+  : null;
+let localSongCache = null;
+let localSongCacheAt = 0;
+let voiceProgressTimer = null;
+
+function showVoiceProgress(title, message, heard = '') {
+  if (!voiceProgressDialog) return;
+  clearTimeout(voiceProgressTimer);
+  voiceProgressTitle.textContent = title;
+  voiceProgressMessage.textContent = message;
+  voiceHeardMessage.textContent = heard ? `Heard: "${heard}"` : '';
+  voiceHeardMessage.classList.toggle('hidden', !heard);
+  if (!voiceProgressDialog.open) voiceProgressDialog.showModal();
+}
+
+function closeVoiceProgress(delay = 3000) {
+  clearTimeout(voiceProgressTimer);
+  voiceProgressTimer = setTimeout(() => {
+    if (voiceProgressDialog?.open) voiceProgressDialog.close();
+  }, delay);
+}
+
+async function getFastDownloadedSongs() {
+  if (!hasNativeBackend()) return [];
+  const now = Date.now();
+  if (localSongCache && now - localSongCacheAt < 30000) return localSongCache;
+  const plugin = window.Capacitor.Plugins.LocalBackendPlugin;
+  const response = plugin.getSavedSongsFast
+    ? await plugin.getSavedSongsFast()
+    : await plugin.getSavedSongs();
+  localSongCache = response.songs || [];
+  localSongCacheAt = now;
+  return localSongCache;
+}
+
+async function handleVoiceCommand(command) {
+  if (!voiceSession) return;
+  const decision = voiceSession.accept(command);
+  if (!decision.accepted && decision.requiresActivation) {
+    console.info('[MusicJP voice] Ignored unactivated transcript:', command);
+    return;
+  }
+  if (decision.activated) {
+    showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', command);
+    closeVoiceProgress(8000);
+    return;
+  }
+  if (!decision.accepted) return;
+
+  const parsed = decision.parsed;
+  if (parsed.type === 'playLocalRandom') {
+    showVoiceProgress('Finding a download', 'Looking through downloaded songs...', command);
+    const songs = await getFastDownloadedSongs();
+    if (!songs.length) {
+      showVoiceProgress('No downloads found', 'Add an MP3, M4A, AAC, WebM, or Opus file to Downloads.', command);
+      closeVoiceProgress(3000);
+      return;
+    }
+    const song = window.MusicJPVoice.chooseRandom(songs);
+    let src = song.path;
+    if (window.Capacitor?.convertFileSrc) {
+      src = window.Capacitor.convertFileSrc(src.startsWith('/') ? `file://${src}` : src);
+    }
+    const local = {
+      id: song.path,
+      title: String(song.title || 'Downloaded song').replace(/\.[^/.]+$/, ''),
+      channelTitle: 'Local Audio',
+      thumbnail: song.thumbnail || '/assets/logo.svg',
+      url: src,
+      isLocalThumb: true
+    };
+    await selectVideo(local);
+    elements.audio.src = src;
+    await elements.audio.play();
+    setPlaying(true);
+    setPlayerStatus(`Playing ${local.title}`);
+    showVoiceProgress('Now playing', local.title, command);
+    closeVoiceProgress();
+  } else if (parsed.type === 'playOnline') {
+    showVoiceProgress('Searching online', parsed.query, command);
+    const results = await searchVideos(parsed.query, { limit: 5, label: 'Voice search' });
+    if (!results.length) {
+      showVoiceProgress('No playable result', `Could not find "${parsed.query}".`, command);
+      closeVoiceProgress(3000);
+      return;
+    }
+    const first = await window.MusicJPVoice.findFirstPlayable(results.slice(0, 2), async (result) => {
+      try {
+        result._voiceStreamUrl = await resolveStreamUrl(result.url);
+        return true;
+      } catch (error) {
+        console.warn('[MusicJP voice] Skipping online candidate:', error);
+        return false;
+      }
+    });
+    if (!first) {
+      showVoiceProgress('No playable result', `Could not play "${parsed.query}".`, command);
+      closeVoiceProgress(3000);
+      return;
+    }
+    await selectVideo(first);
+    elements.audio.src = first._voiceStreamUrl;
+    await elements.audio.play();
+    setPlaying(true);
+    setPlayerStatus(`Playing ${first.title}`);
+    showVoiceProgress('Now playing', first.title, command);
+    closeVoiceProgress();
+  } else if (parsed.type === 'pause') {
+    elements.audio.pause();
+    setPlaying(false);
+    setPlayerStatus('Paused');
+    showVoiceProgress('Playback paused', 'Say MusicJP, resume to continue.', command);
+    closeVoiceProgress();
+  } else if (parsed.type === 'resume') {
+    if (elements.audio.src) await elements.audio.play();
+    setPlaying(true);
+    showVoiceProgress('Playback resumed', state.selectedVideo?.title || 'Music is playing.', command);
+    closeVoiceProgress();
+  } else if (parsed.type === 'stop') {
+    stopPlayback(true);
+    showVoiceProgress('Playback stopped', 'You can ask MusicJP to play something.', command);
+    closeVoiceProgress();
+  } else if (parsed.type === 'next' || parsed.type === 'previous') {
+    await playChosen(chooseAdjacent(parsed.type === 'next' ? 1 : -1));
+    showVoiceProgress('Playback updated', parsed.type === 'next' ? 'Playing next song.' : 'Playing previous song.', command);
+    closeVoiceProgress();
+  } else {
+    showVoiceProgress('Command not recognized', 'Try: play a song, or play from online Alan Walker.', command);
+    closeVoiceProgress(3000);
+  }
+}
+
+function startVoiceRecognition() {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    showVoiceProgress('Voice unavailable', 'Android speech recognition is not available in this WebView.');
+    closeVoiceProgress(3000);
+    return;
+  }
+  const recognition = new Recognition();
+  recognition.lang = navigator.language || 'en-US';
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 3;
+  recognition.onstart = () => {
+    voiceControlBtn?.classList.add('listening');
+  };
+  recognition.onresult = (event) => {
+    const transcripts = [];
+    for (let index = 0; index < event.results[0].length; index += 1) {
+      transcripts.push(event.results[0][index].transcript);
+    }
+    const transcript = transcripts.find((item) => window.MusicJPVoice.parseVoiceCommand(item).activated)
+      || transcripts[0];
+    handleVoiceCommand(transcript).catch((error) => {
+      showVoiceProgress('Voice command failed', error?.message || 'Could not complete the command.');
+      closeVoiceProgress(3000);
+    });
+  };
+  recognition.onend = () => {
+    voiceControlBtn?.classList.remove('listening');
+  };
+  recognition.onerror = (event) => {
+    voiceControlBtn?.classList.remove('listening');
+    if (event.error !== 'no-speech') {
+      showVoiceProgress('Voice recognition stopped', `Speech recognition error: ${event.error}`);
+      closeVoiceProgress(3000);
+    }
+  };
+  recognition.start();
+}
+
+voiceControlBtn?.addEventListener('click', () => {
+  showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
+  startVoiceRecognition();
+});
+voiceProgressClose?.addEventListener('click', () => {
+  if (voiceProgressDialog?.open) voiceProgressDialog.close();
+});
+
 selectVideo(AppConfig.defaultSong, { keepSearchOpen: true });
 preloadTrending();
 updateProgressUi(0);

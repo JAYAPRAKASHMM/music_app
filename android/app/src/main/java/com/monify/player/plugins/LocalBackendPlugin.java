@@ -167,7 +167,7 @@ public class LocalBackendPlugin extends Plugin {
             requestPermissionForAlias(alias, call, "getSavedSongsCallback");
             return;
         }
-        executeGetSavedSongs(call);
+        executeGetSavedSongs(call, true);
     }
 
     @PermissionCallback
@@ -175,13 +175,33 @@ public class LocalBackendPlugin extends Plugin {
         String alias = (android.os.Build.VERSION.SDK_INT >= 33) ? "storage_media" : "storage_legacy";
         
         if (getPermissionState(alias) == PermissionState.GRANTED) {
-            executeGetSavedSongs(call);
+            executeGetSavedSongs(call, true);
         } else {
             call.reject("Storage permission denied");
         }
     }
 
-    private void executeGetSavedSongs(PluginCall call) {
+    @PluginMethod
+    public void getSavedSongsFast(PluginCall call) {
+        String alias = (android.os.Build.VERSION.SDK_INT >= 33) ? "storage_media" : "storage_legacy";
+        if (getPermissionState(alias) != PermissionState.GRANTED) {
+            requestPermissionForAlias(alias, call, "getSavedSongsFastCallback");
+            return;
+        }
+        executeGetSavedSongs(call, false);
+    }
+
+    @PermissionCallback
+    private void getSavedSongsFastCallback(PluginCall call) {
+        String alias = (android.os.Build.VERSION.SDK_INT >= 33) ? "storage_media" : "storage_legacy";
+        if (getPermissionState(alias) == PermissionState.GRANTED) {
+            executeGetSavedSongs(call, false);
+        } else {
+            call.reject("Storage permission denied");
+        }
+    }
+
+    private void executeGetSavedSongs(PluginCall call, boolean includeArtwork) {
         getBridge().execute(() -> {
             try {
                 java.io.File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
@@ -201,20 +221,20 @@ public class LocalBackendPlugin extends Plugin {
                             song.put("title", f.getName());
                             song.put("path", f.getAbsolutePath());
                             song.put("lastModified", f.lastModified());
-                            
-                            android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
-                            try {
-                                retriever.setDataSource(f.getAbsolutePath());
-                                byte[] art = retriever.getEmbeddedPicture();
-                                if (art != null) {
-                                    String base64Art = android.util.Base64.encodeToString(art, android.util.Base64.NO_WRAP);
-                                    // Use standard mime types, jpeg is default for id3 apic
-                                    song.put("thumbnail", "data:image/jpeg;base64," + base64Art);
+                            if (includeArtwork) {
+                                android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
+                                try {
+                                    retriever.setDataSource(f.getAbsolutePath());
+                                    byte[] art = retriever.getEmbeddedPicture();
+                                    if (art != null) {
+                                        String base64Art = android.util.Base64.encodeToString(art, android.util.Base64.NO_WRAP);
+                                        song.put("thumbnail", "data:image/jpeg;base64," + base64Art);
+                                    }
+                                } catch (Exception ex) {
+                                    Log.w(TAG, "Failed to extract thumbnail for " + f.getName());
+                                } finally {
+                                    try { retriever.release(); } catch (Exception ignored) {}
                                 }
-                            } catch (Exception ex) {
-                                Log.w(TAG, "Failed to extract thumbnail for " + f.getName());
-                            } finally {
-                                try { retriever.release(); } catch (Exception ignored) {}
                             }
 
                             results.put(song);
