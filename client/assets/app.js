@@ -855,6 +855,11 @@ async function handleVoiceCommand(command) {
     return;
   }
   if (decision.activated) {
+    try {
+      await window.Capacitor?.Plugins?.VoiceControlPlugin?.playWakeBeep?.();
+    } catch (error) {
+      console.warn('MusicJP wake beep was unavailable:', error);
+    }
     setVoiceStatus('MusicJP heard · waiting for command', 'awaiting');
     showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', 'awaiting', command);
     logVoiceActivity('wake_detected', `Heard “${command}”; waiting for command`);

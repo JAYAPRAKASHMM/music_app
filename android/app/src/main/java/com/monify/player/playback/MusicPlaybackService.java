@@ -53,7 +53,6 @@ public class MusicPlaybackService extends MediaBrowserService {
     private boolean prepared;
     private boolean resumeOnFocusGain;
     private boolean duckedForVoice;
-    private Runnable prepareTimeout;
     private final AudioManager.OnAudioFocusChangeListener focusListener = change -> {
         Log.i(TAG, "Audio focus change=" + change + ", voiceSession=" + VoiceControlService.isVoiceSessionActive()
                 + ", audioMode=" + (audioManager == null ? -1 : audioManager.getMode()));
@@ -219,7 +218,6 @@ public class MusicPlaybackService extends MediaBrowserService {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build());
         player.setOnPreparedListener(mp -> {
-            if (prepareTimeout != null) handler.removeCallbacks(prepareTimeout);
             prepared = true;
             mp.start();
             publishState(true);
@@ -246,14 +244,6 @@ public class MusicPlaybackService extends MediaBrowserService {
                 player.setDataSource(this, source, headers);
             }
             player.prepareAsync();
-            MediaPlayer loadingPlayer = player;
-            prepareTimeout = () -> {
-                if (player == loadingPlayer && !prepared) {
-                    Log.e(TAG, "Audio stream did not become ready within 30 seconds");
-                    failPlayback("Online audio took too long to load. Try another result or check your connection.");
-                }
-            };
-            handler.postDelayed(prepareTimeout, 30_000);
         } catch (Exception error) {
             Log.e(TAG, "Could not open audio source", error);
             failPlayback("Unable to open this audio source");
@@ -311,10 +301,6 @@ public class MusicPlaybackService extends MediaBrowserService {
     }
 
     private void releasePlayer() {
-        if (prepareTimeout != null) {
-            handler.removeCallbacks(prepareTimeout);
-            prepareTimeout = null;
-        }
         prepared = false;
         if (player != null) {
             try { player.reset(); } catch (Exception ignored) {}

@@ -5,7 +5,11 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import androidx.core.content.ContextCompat;
@@ -29,6 +33,8 @@ import com.monify.player.MainActivity;
 })
 public class VoiceControlPlugin extends Plugin {
     private static final String TAG = "MusicJPVoice";
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ToneGenerator wakeTone;
     private boolean receiverRegistered;
     private final BroadcastReceiver serviceReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -135,7 +141,40 @@ public class VoiceControlPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod public void playWakeBeep(PluginCall call) {
+        try {
+            if (wakeTone != null) {
+                wakeTone.release();
+                wakeTone = null;
+            }
+            ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 30);
+            wakeTone = tone;
+            if (!tone.startTone(ToneGenerator.TONE_PROP_BEEP, 140)) {
+                tone.release();
+                wakeTone = null;
+                call.reject("The wake-up beep could not be played.");
+                return;
+            }
+            main.postDelayed(() -> {
+                if (wakeTone == tone) {
+                    tone.stopTone();
+                    tone.release();
+                    wakeTone = null;
+                }
+            }, 200);
+            call.resolve();
+        } catch (RuntimeException exception) {
+            Log.w(TAG, "Could not play the MusicJP wake beep", exception);
+            call.reject("The wake-up beep could not be played.", exception);
+        }
+    }
+
     @Override protected void handleOnDestroy() {
+        if (wakeTone != null) {
+            try { wakeTone.release(); }
+            catch (RuntimeException exception) { Log.w(TAG, "Wake beep cleanup failed", exception); }
+            wakeTone = null;
+        }
         if (receiverRegistered) {
             try { getContext().unregisterReceiver(serviceReceiver); }
             catch (RuntimeException exception) { Log.w(TAG, "Could not unregister voice receiver", exception); }
