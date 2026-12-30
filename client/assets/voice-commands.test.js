@@ -27,3 +27,10 @@ test('safe voice fallbacks', () => {
   assert.equal(parseVoiceCommand('MusicJP previous').type, 'previous');
   assert.equal(parseVoiceCommand('MusicJP stop').type, 'stop');
 });
+
+test('combined wake and command executes immediately', () => {
+  const session = new VoiceCommandSession(8000);
+  const command = session.accept('MusicJP play a song', 1000);
+  assert.equal(command.accepted, true);
+  assert.equal(command.parsed.type, 'playLocalRandom');
+});

@@ -1187,7 +1187,9 @@ async function getFastDownloadedSongs() {
 
 async function handleVoiceCommand(command) {
   if (!voiceSession) return;
+  console.info('[MusicJP voice] Received transcript:', command);
   const decision = voiceSession.accept(command);
+  console.info('[MusicJP voice] Parsed decision:', decision);
   if (!decision.accepted && decision.requiresActivation) {
     console.info('[MusicJP voice] Ignored unactivated transcript:', command);
     return;
@@ -1208,6 +1210,7 @@ async function handleVoiceCommand(command) {
   if (parsed.type === 'playLocalRandom') {
     showVoiceProgress('Finding a download', 'Looking through downloaded songs...', command);
     const songs = await getFastDownloadedSongs();
+    console.info(`[MusicJP voice] Local scan returned ${songs.length} songs`);
     if (!songs.length) {
       showVoiceProgress('No downloads found', 'Add an MP3, M4A, AAC, WebM, or Opus file to Downloads.', command);
       closeVoiceProgress(3000);
@@ -1326,6 +1329,7 @@ async function startVoiceRecognition(options = {}) {
   };
   recognition.onresult = (event) => {
     const heard = event.results[0][0]?.transcript || '';
+    console.info('[MusicJP voice] Recognition result:', heard);
     showVoiceProgress('Heard you', heard, heard);
     const transcripts = [];
     for (let index = 0; index < event.results[0].length; index += 1) {

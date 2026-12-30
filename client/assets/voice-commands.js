@@ -51,6 +51,10 @@
         this.armedUntil = now + this.windowMs;
         return { accepted: false, activated: true, parsed };
       }
+      if (parsed.activated && parsed.type !== 'unknown') {
+        this.armedUntil = 0;
+        return { accepted: true, activated: false, parsed };
+      }
       if (!parsed.activated && now >= this.armedUntil) return { accepted: false, parsed };
       this.armedUntil = 0;
       return { accepted: true, parsed };
