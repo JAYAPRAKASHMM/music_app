@@ -291,6 +291,26 @@ function renderResults(items) {
     elements.results.appendChild(btn);
   });
 
+  const voiceListenerStatus = document.getElementById('voice-listener-status');
+  const voiceListenerLabel = document.getElementById('voice-listener-label');
+
+  function setListenerStatus(active) {
+    nativeVoiceActive = active;
+    voiceListenerStatus?.classList.toggle('active', active);
+    if (voiceListenerLabel) voiceListenerLabel.textContent = active ? 'Listener on' : 'Listener off';
+    voiceControlBtn?.classList.toggle('listening', active);
+  }
+
+  voiceListenerStatus?.addEventListener('click', () => {
+    if (nativeVoiceActive) {
+      window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
+      setListenerStatus(false);
+    } else {
+      showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
+      startVoiceRecognition();
+    }
+  });
+
   refreshIcons();
 }
 
@@ -1461,6 +1481,7 @@ voiceControlBtn?.addEventListener('click', () => {
     window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
     nativeVoiceActive = false;
     voiceControlBtn?.classList.remove('listening');
+    setListenerStatus(false);
     showVoiceProgress('Voice control stopped', 'Tap the mic to listen again.');
     closeVoiceProgress(2200);
   } else {
@@ -1486,14 +1507,20 @@ voiceInfoClose?.addEventListener('click', () => {
 
 const nativeVoicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
 nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: voiceState, errorCode }) => {
+  if (voiceState === 'partial') {
+    showVoiceProgress('Listening', 'Partial hearing...', transcript);
+    return;
+  }
   if (voiceState === 'state') {
     if (message === 'Listening') {
       musicWasPlayingBeforeVoice = !elements.audio.paused && !elements.audio.ended;
       voiceControlBtn?.classList.add('listening');
+      setListenerStatus(true);
     }
     if (voiceState === 'state' && message?.includes('no speech match')) {
       nativeVoiceActive = false;
       voiceControlBtn?.classList.remove('listening');
+      setListenerStatus(false);
       if (musicWasPlayingBeforeVoice && elements.audio.paused) {
         elements.audio.play().catch(() => {});
         setPlaying(true);
@@ -1503,6 +1530,7 @@ nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: v
     if (message === 'Voice listening stopped') {
       nativeVoiceActive = false;
       voiceControlBtn?.classList.remove('listening');
+      setListenerStatus(false);
       if (musicWasPlayingBeforeVoice && elements.audio.paused) {
         elements.audio.play().catch(() => {});
         setPlaying(true);
@@ -1528,6 +1556,30 @@ nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: v
     }
   }
 });
+
+async function startDefaultVoiceListener() {
+  if (!AppConfig.voiceListenerEnabled) {
+    setListenerStatus(false);
+    return;
+  }
+  const permissions = window.Capacitor?.Plugins?.VoicePermissionPlugin;
+  if (permissions) {
+    const state = await permissions.check();
+    if (!state.microphone) {
+      setListenerStatus(false);
+      return;
+    }
+  }
+  try {
+    await window.Capacitor?.Plugins?.VoiceControlPlugin?.startSession?.();
+    setListenerStatus(true);
+  } catch (error) {
+    console.warn('[MusicJP voice] Default listener could not start:', error);
+    setListenerStatus(false);
+  }
+}
+
+setTimeout(startDefaultVoiceListener, 800);
 
 const permissionDialog = document.getElementById('permission-dialog');
 const permissionAllow = document.getElementById('permission-allow');
@@ -1561,6 +1613,7 @@ async function requestFirstLaunchPermissions() {
 permissionAllow?.addEventListener('click', async () => {
   permissionDialog.close();
   await requestFirstLaunchPermissions();
+  await startDefaultVoiceListener();
   showVoiceProgress('Permissions checked', 'Tap the mic, then say “MusicJP” and a command.');
   closeVoiceProgress(2500);
 });

@@ -90,7 +90,7 @@ public class VoiceControlService extends Service {
             request.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             request.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
             request.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
-            request.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            request.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             request.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             listening = true;
             recognizer.startListening(request);
@@ -112,7 +112,15 @@ public class VoiceControlService extends Service {
         @Override public void onRmsChanged(float rmsdB) {}
         @Override public void onBufferReceived(byte[] buffer) {}
         @Override public void onEndOfSpeech() {}
-        @Override public void onPartialResults(Bundle partialResults) {}
+        @Override public void onPartialResults(Bundle partialResults) {
+            main.post(() -> {
+                ArrayList<String> matches = partialResults == null
+                        ? null
+                        : partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (matches == null || matches.isEmpty()) return;
+                emit("partial", matches.get(0), "Heard: " + matches.get(0), -9999);
+            });
+        }
         @Override public void onEvent(int eventType, Bundle params) {}
 
         @Override public void onError(int error) {
