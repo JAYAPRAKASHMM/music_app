@@ -1294,18 +1294,24 @@ async function startVoiceRecognition(options = {}) {
     closeVoiceProgress(3000);
     return;
   }
-  if (navigator.mediaDevices?.getUserMedia) {
+  const voicePermissions = window.Capacitor?.Plugins?.VoicePermissionPlugin;
+  if (voicePermissions) {
+    const permissionState = await voicePermissions.check();
+    if (!permissionState.microphone) {
+      showVoiceProgress('Microphone permission needed', 'Approve microphone access in the Android prompt.');
+      const requested = await voicePermissions.request().catch(() => null);
+      if (!requested?.microphone) {
+        showVoiceProgress('Microphone permission denied', 'Allow Microphone permission in Android Settings, then tap the mic again.');
+        closeVoiceProgress(3500);
+        return;
+      }
+    }
+  } else if (navigator.mediaDevices?.getUserMedia) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       stream.getTracks().forEach((track) => track.stop());
     } catch (error) {
-      const denied = error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError';
-      showVoiceProgress(
-        denied ? 'Microphone permission needed' : 'Microphone unavailable',
-        denied
-          ? 'Allow microphone permission in Android Settings, then tap the mic again.'
-          : `Could not start the microphone: ${error?.message || error?.name || 'unknown error'}`
-      );
+      showVoiceProgress('Microphone unavailable', `Could not start the microphone: ${error?.message || error?.name || 'unknown error'}`);
       closeVoiceProgress(3500);
       return;
     }
@@ -1319,6 +1325,8 @@ async function startVoiceRecognition(options = {}) {
     voiceControlBtn?.classList.add('listening');
   };
   recognition.onresult = (event) => {
+    const heard = event.results[0][0]?.transcript || '';
+    showVoiceProgress('Heard you', heard, heard);
     const transcripts = [];
     for (let index = 0; index < event.results[0].length; index += 1) {
       transcripts.push(event.results[0][index].transcript);
@@ -1335,10 +1343,15 @@ async function startVoiceRecognition(options = {}) {
   };
   recognition.onerror = (event) => {
     voiceControlBtn?.classList.remove('listening');
-    if (event.error !== 'no-speech') {
-      showVoiceProgress('Voice recognition stopped', `Speech recognition error: ${event.error}`);
-      closeVoiceProgress(3000);
-    }
+    showVoiceProgress(
+      'Speech recognition stopped',
+      event.error === 'not-allowed'
+        ? 'Microphone permission is blocked. Allow it in Android Settings.'
+        : event.error === 'no-speech'
+          ? 'No speech detected. Tap the mic and try again.'
+          : `Speech recognition error: ${event.error}`
+    );
+    closeVoiceProgress(event.error === 'no-speech' ? 2200 : 3500);
   };
   recognition.start();
 }
@@ -1355,13 +1368,12 @@ const permissionDialog = document.getElementById('permission-dialog');
 const permissionAllow = document.getElementById('permission-allow');
 
 async function requestFirstLaunchPermissions() {
-  try {
-    if (navigator.mediaDevices?.getUserMedia) {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach((track) => track.stop());
+  const voicePermissions = window.Capacitor?.Plugins?.VoicePermissionPlugin;
+  if (voicePermissions) {
+    const permissionState = await voicePermissions.check();
+    if (!permissionState.microphone) {
+      await voicePermissions.request().catch(() => null);
     }
-  } catch (error) {
-    console.warn('[MusicJP permissions] Microphone permission was not granted:', error);
   }
 
   if (hasNativeBackend()) {
