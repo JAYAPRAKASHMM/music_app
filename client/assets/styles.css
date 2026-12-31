@@ -1122,3 +1122,29 @@ select:focus-visible {
   .lyrics-board { height: 28svh; }
   .player-card { padding-top: 8px; }
 }
+
+
+/* Native horizontal scrolling + mandatory snap prevents the carousel from
+   stopping between panels on touch screens. */
+.media-swipe {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+.media-swipe::-webkit-scrollbar { display: none; }
+.media-swipe-track {
+  transform: none !important;
+  transition: none !important;
+  width: 200%;
+}
+.media-swipe-panel {
+  flex: 0 0 50%;
+  width: 50%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.media-swipe[data-active-panel="1"] .media-swipe-track { transform: none !important; }

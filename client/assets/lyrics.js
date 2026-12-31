@@ -34,25 +34,31 @@
   const body = document.getElementById('lyrics-lines');
   const audio = document.getElementById('audio-player');
   let activePanel = 0, currentKey = '', requestId = 0;
-  let lyricLines = [], activeLine = -1, synchronized = false, startX = null;
+  let lyricLines = [], activeLine = -1, synchronized = false;
 
-  function setPanel(index) {
-    activePanel = index === 1 ? 1 : 0;
-    swipe.dataset.activePanel = String(activePanel);
+  function syncPanelFromScroll() {
+    const width = swipe.clientWidth || 1;
+    const next = Math.round(swipe.scrollLeft / width) === 1 ? 1 : 0;
+    if (next === activePanel) return;
+    activePanel = next;
     vinylTab.classList.toggle('active', activePanel === 0);
     lyricsTab.classList.toggle('active', activePanel === 1);
     vinylTab.setAttribute('aria-selected', String(activePanel === 0));
     lyricsTab.setAttribute('aria-selected', String(activePanel === 1));
   }
+
+  function setPanel(index) {
+    activePanel = index === 1 ? 1 : 0;
+    vinylTab.classList.toggle('active', activePanel === 0);
+    lyricsTab.classList.toggle('active', activePanel === 1);
+    vinylTab.setAttribute('aria-selected', String(activePanel === 0));
+    lyricsTab.setAttribute('aria-selected', String(activePanel === 1));
+    swipe.scrollTo({ left: activePanel * swipe.clientWidth, behavior: 'smooth' });
+  }
+
   vinylTab.addEventListener('click', () => setPanel(0));
   lyricsTab.addEventListener('click', () => setPanel(1));
-  swipe.addEventListener('touchstart', event => { startX = event.changedTouches?.[0]?.clientX ?? null; }, { passive: true });
-  swipe.addEventListener('touchend', event => {
-    if (startX === null) return;
-    const delta = (event.changedTouches?.[0]?.clientX ?? startX) - startX;
-    if (Math.abs(delta) > 45) setPanel(delta < 0 ? 1 : 0);
-    startX = null;
-  }, { passive: true });
+  swipe.addEventListener('scroll', syncPanelFromScroll, { passive: true });
 
   function renderLines(data) {
     lyricLines = data.lines;
