@@ -6,6 +6,7 @@ on:
       - mobile_app
       - feature/downloads
       - feature/musicjp-swipeable-lyrics
+      - fix/musicjp-lyrics-regression
 
 # This environment variable opts GitHub actions into Node 24 runtime
 # to address the warning about Node 20 deprecation.

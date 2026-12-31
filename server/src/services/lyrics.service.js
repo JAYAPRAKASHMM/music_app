@@ -306,4 +306,4 @@ function getProviderStatus() {
   };
 }
 
-module.exports = { getLyrics, getProviderStatus, normalize, scoreTrack, hasReadableLyrics };
+module.exports = { getLyrics, getProviderStatus, normalize, scoreTrack, hasReadableLyrics, titleCandidates };
