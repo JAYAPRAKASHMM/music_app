@@ -47,7 +47,7 @@ function scoreTrack(candidate, title, artist, duration) {
   if (expectedArtist && actualArtist) {
     if (expectedArtist === actualArtist) score += 28;
     else if (actualArtist.includes(expectedArtist) || expectedArtist.includes(actualArtist)) score += 12;
-    else score -= 18;
+    else return -100;
   }
   const candidateDuration = Number(candidate.duration || candidate.track?.track_length || 0);
   if (duration > 0 && candidateDuration > 0) {
