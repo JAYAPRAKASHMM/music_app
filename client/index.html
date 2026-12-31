@@ -77,13 +77,34 @@
         </div>
       </div>
 
-      <div class="disc-stage">
-        <div class="vinyl-disc" id="vinyl-disc">
-          <img class="disk-base" src="/assets/disk.svg" alt="Disk">
-          <div class="disc-art">
-            <img id="disc-thumbnail" src="" alt="Song thumbnail">
-          </div>
+      <div class="media-swipe" id="media-swipe" aria-label="Now playing media. Swipe between the vinyl and lyrics.">
+        <div class="media-swipe-track" id="media-swipe-track">
+          <section class="media-swipe-panel" aria-label="Vinyl artwork">
+            <div class="disc-stage">
+              <div class="vinyl-disc" id="vinyl-disc">
+                <img class="disk-base" src="/assets/disk.svg" alt="Disk">
+                <div class="disc-art">
+                  <img id="disc-thumbnail" src="" alt="Song thumbnail">
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="media-swipe-panel lyrics-board" id="lyrics-board" aria-label="Song lyrics" aria-live="polite">
+            <div class="lyrics-board-head">
+              <div>
+                <p class="eyebrow">Now playing</p>
+                <h3>Lyrics</h3>
+              </div>
+              <span class="lyrics-sync-state" id="lyrics-sync-state">Waiting for song</span>
+            </div>
+            <p class="lyrics-message" id="lyrics-message">Choose a song to find its lyrics.</p>
+            <div class="lyrics-lines" id="lyrics-lines"></div>
+          </section>
         </div>
+      </div>
+      <div class="media-swipe-tabs" role="tablist" aria-label="Player display">
+        <button class="media-tab active" id="vinyl-tab" type="button" role="tab" aria-selected="true" data-panel="0">Vinyl</button>
+        <button class="media-tab" id="lyrics-tab" type="button" role="tab" aria-selected="false" data-panel="1">Lyrics</button>
       </div>
 
       <div class="player-info">
@@ -279,6 +300,7 @@
   <input type="hidden" id="url-input">
   <script src="/assets/config.js?v=7"></script>
   <script src="/assets/voice-commands.js?v=1"></script>
+  <script src="/assets/lyrics.js?v=1"></script>
   <script src="/assets/app.js?v=7"></script>
 </body>
 
