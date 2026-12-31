@@ -49,7 +49,7 @@ function scoreTrack(candidate, title, artist, duration) {
   if (expectedArtist && actualArtist) {
     if (expectedArtist === actualArtist) score += 28;
     else if (actualArtist.includes(expectedArtist) || expectedArtist.includes(actualArtist)) score += 12;
-    else score -= 22; // Channel/uploader metadata is often not the recording artist.
+    else score -= 35; // Channel/uploader metadata is often not the recording artist.
   }
   const candidateDuration = Number(candidate.duration || candidate.track?.track_length || 0);
   if (duration > 0 && candidateDuration > 0) {

@@ -51,7 +51,7 @@ test('LRCLIB ignores empty broad-search hits and selects a readable title match'
     if (parsed.pathname.endsWith('/get')) return new Response('', { status: 404 });
     if (parsed.searchParams.has('track_name')) return new Response(JSON.stringify([]), { status: 200, headers: { 'content-type': 'application/json' } });
     if (parsed.searchParams.get('q') === 'MusicJP regression fixture') {
-      return new Response(JSON.stringify([{ trackName: 'MusicJP regression fixture', artistName: 'Unknown uploader', plainLyrics: '   ', syncedLyrics: null }]), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify([{ trackName: 'MusicJP regression fixture', artistName: 'Unknown uploader', plainLyrics: '   ', syncedLyrics: null }, { trackName: 'MusicJP regression fixture', artistName: 'Fixture Artist', plainLyrics: 'Line one\\nLine two', syncedLyrics: '[00:01.00]Line one' }]), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     return new Response(JSON.stringify([{ trackName: 'MusicJP regression fixture', artistName: 'Fixture Artist', plainLyrics: 'Line one\\nLine two', syncedLyrics: '[00:01.00]Line one' }]), { status: 200, headers: { 'content-type': 'application/json' } });
   };
