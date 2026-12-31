@@ -43,6 +43,12 @@ jobs:
           npm install
           npm install @capacitor/core @capacitor/cli
 
+      - name: Check JavaScript syntax
+        run: |
+          node --check client/assets/app.js
+          node --check client/assets/lyrics.js
+          node --check client/assets/lyrics.test.js
+
       - name: Run JavaScript tests
         run: npm test
 
