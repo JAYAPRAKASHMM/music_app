@@ -1127,3 +1127,25 @@ select:focus-visible {
 }
 
 
+
+
+/* Fill the available mobile viewport without leaving an artificial footer gap. */
+@media (max-width: 640px) {
+  #player-view {
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+  }
+  #player-view > .player-card {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  #player-view > .player-card > .media-swipe {
+    flex: 0 0 auto;
+  }
+  #player-view > .player-card > .status {
+    margin-top: auto;
+    padding-top: 12px;
+  }
+}

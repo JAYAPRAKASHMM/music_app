@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalize, scoreTrack } = require('../services/lyrics.service');
+const { normalize, scoreTrack, hasReadableLyrics } = require('../services/lyrics.service');
 
 test('normalizes punctuation and Latin diacritics for matching', () => {
   assert.equal(normalize('Bàtthà | Official Lyric Video'), 'battha');
@@ -22,4 +22,13 @@ test('scores exact title and matching duration above weak candidates', () => {
 test('rejects a same-title result with a clearly different credited artist', () => {
   const score = scoreTrack({ trackName: 'Test Song', artistName: 'Different Artist', duration: 180 }, 'Test Song', 'Expected Artist', 180);
   assert.ok(score < 75);
+});
+
+test('rejects catalogue records containing only whitespace or timestamps', () => {
+  assert.equal(hasReadableLyrics({ plainLyrics: '  ', syncedLyrics: '[00:12.34]   ' }), false);
+});
+
+test('accepts readable synced lyrics and instrumental records', () => {
+  assert.equal(hasReadableLyrics({ syncedLyrics: '[00:12.34]Tamil lyric line' }), true);
+  assert.equal(hasReadableLyrics({ instrumental: true }), true);
 });

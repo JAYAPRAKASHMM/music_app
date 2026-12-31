@@ -159,7 +159,7 @@
       if (synced.length) renderLines({ lines: synced, synced: true });
       else if (plain.length) renderLines({ lines: plain, synced: false });
       else if (data.instrumental) showError('This track is marked as instrumental.', 'Instrumental');
-      else showError('A matching record exists, but it contains no readable lyrics.');
+      else showError('The lyrics provider returned an empty record. Trying another version may help.', 'Empty lyrics response');
     } catch (error) {
       if (thisRequest !== requestId || error.name === 'AbortError') return;
       showError(error?.message || 'Could not load lyrics. Try again when the connection is available.');

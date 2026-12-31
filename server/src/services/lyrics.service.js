@@ -95,14 +95,25 @@ async function requestJson(url, { headers = {}, timeoutMs = REQUEST_TIMEOUT_MS }
   }
 }
 
+function hasReadableLyrics(record) {
+  if (record?.instrumental || record?.instrumental_flag) return true;
+  const plain = String(record?.plainLyrics || record?.lyrics_body || '').trim();
+  const synced = String(record?.syncedLyrics || record?.synced_lyrics || '')
+    .replace(/\\r/g, '')
+    .replace(/\\[\\d{1,2}:\\d{2}(?:[.:]\\d{1,3})?\\]/g, '')
+    .replace(/\\[[^\\]]+\\]/g, '')
+    .trim();
+  return Boolean(plain || synced);
+}
+
 function normalizeResult(record, provider, confidence) {
   return {
     trackName: record.trackName || record.track_name || '',
     artistName: record.artistName || record.artist_name || '',
     albumName: record.albumName || record.album_name || '',
     duration: Number(record.duration || record.track_length || 0) || null,
-    plainLyrics: record.plainLyrics || record.lyrics_body || '',
-    syncedLyrics: record.syncedLyrics || record.synced_lyrics || '',
+    plainLyrics: String(record.plainLyrics || record.lyrics_body || '').trim(),
+    syncedLyrics: String(record.syncedLyrics || record.synced_lyrics || '').trim(),
     instrumental: Boolean(record.instrumental || record.instrumental_flag),
     source: provider,
     matchConfidence: confidence,
@@ -123,7 +134,7 @@ async function fetchLrclib(song, titles) {
       const params = new URLSearchParams({ track_name: title, artist_name: artist });
       if (duration > 0) params.set('duration', String(Math.round(duration)));
       const exact = await requestJson(LRCLIB_BASE + '/get?' + params, { headers });
-      if (exact && (exact.syncedLyrics || exact.plainLyrics || exact.instrumental)) {
+      if (exact && hasReadableLyrics(exact)) {
         const score = scoreTrack(exact, title, artist, duration);
         if (score >= 75) return normalizeResult(exact, 'LRCLIB', score);
       }
@@ -135,7 +146,7 @@ async function fetchLrclib(song, titles) {
     const results = await requestJson(LRCLIB_BASE + '/search?' + params, { headers });
     if (!Array.isArray(results)) continue;
     for (const item of results) {
-      if (item.syncedLyrics || item.plainLyrics || item.instrumental) {
+      if (hasReadableLyrics(item)) {
         candidates.push({ item, score: scoreTrack(item, title, artist, duration) });
       }
     }
@@ -207,7 +218,7 @@ async function fetchMusixmatch(song, titles) {
     return null;
   }
   const lyrics = payload.message.body?.lyrics;
-  if (!lyrics?.lyrics_body) return null;
+  if (!String(lyrics?.lyrics_body || '').trim()) return null;
   return normalizeResult({
     track_name: best.track.track_name,
     artist_name: best.track.artist_name,
@@ -281,4 +292,4 @@ function getProviderStatus() {
   };
 }
 
-module.exports = { getLyrics, getProviderStatus, normalize, scoreTrack };
+module.exports = { getLyrics, getProviderStatus, normalize, scoreTrack, hasReadableLyrics };
