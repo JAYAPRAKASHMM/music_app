@@ -44,13 +44,13 @@ test('player bootstrap listener status is declared at top level', () => {
   assert.ok(renderStart >= 0 && renderEnd > renderStart);
   const renderBody = source.slice(renderStart, renderEnd);
   assert.doesNotMatch(renderBody, /function setListenerStatus/);
-  assert.match(source, /function setListenerStatus\\(active\\)/);
-  assert.match(source, /setListenerStatus\\(false\\);[\\s\\S]*selectVideo\\(AppConfig\\.defaultSong/);
+  assert.match(source, /function setListenerStatus\(active\)/);
+  assert.match(source, /setListenerStatus\(false\);[\s\S]*selectVideo\(AppConfig\.defaultSong/);
 });
 
 test('wake phrase feedback is shown without automatically looping recognition', () => {
   const source = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
   assert.match(source, /MusicJP is ready/);
   assert.match(source, /Wake phrase detected/);
-  assert.doesNotMatch(source, /setTimeout\\(\\(\\) => \\{\\s*if \\(followUpVoiceListening\\) startVoiceRecognition/);
+  assert.doesNotMatch(source, /setTimeout\(\(\) => \{\s*if \(followUpVoiceListening\) startVoiceRecognition/);
 });
