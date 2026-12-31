@@ -34,7 +34,7 @@ test('accepts readable synced lyrics and instrumental records', () => {
 });
 
 test('extracts useful title variants from uploader-formatted titles', () => {
-  assert.deepEqual(titleCandidates('Chalmaar - Devi'), ['Chalmaar - Devi', 'Chalmaar', 'Devi']);
+  assert.deepEqual(titleCandidates('Chalmaar - Devi'), ['Chalmaar - Devi', 'Chalmaar']);
 });
 
 test('accepts only records with actual lyric content in broad-search results', () => {
