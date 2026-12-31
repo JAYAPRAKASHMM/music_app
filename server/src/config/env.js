@@ -16,6 +16,7 @@ const env = {
   clientDir: CLIENT_DIR,
   serverDir: SERVER_DIR,
   nodeEnv: process.env.NODE_ENV || 'development',
+  musixmatchApiKey: process.env.MUSIXMATCH_API_KEY || '',
 };
 
 module.exports = { env };

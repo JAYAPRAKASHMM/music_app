@@ -6,6 +6,7 @@ const healthRoutes = require('./routes/health.routes');
 const searchRoutes = require('./routes/search.routes');
 const streamRoutes = require('./routes/stream.routes');
 const resolveRoutes = require('./routes/resolve.routes');
+const lyricsRoutes = require('./routes/lyrics.routes');
 
 function createApp() {
   const app = express();
@@ -18,6 +19,7 @@ function createApp() {
   app.use('/api', searchRoutes);
   app.use('/api', streamRoutes);
   app.use('/api', resolveRoutes);
+  app.use('/api', lyricsRoutes);
 
   app.use((err, _req, res, _next) => {
     console.error('request handling error:', err);

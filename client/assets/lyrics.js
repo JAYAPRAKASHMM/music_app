@@ -82,7 +82,7 @@
       fragment.appendChild(item);
     }
     body.appendChild(fragment);
-    syncState.textContent = synchronized ? 'Synced lyrics' : 'Plain lyrics';
+    syncState.textContent = (data.source ? data.source + ' · ' : '') + (synchronized ? 'Synced lyrics' : 'Plain lyrics');
     message.textContent = synchronized ? 'Lyrics follow the song as it plays.' : 'Lyrics found, but timing is unavailable for this version.';
     if (synchronized) update(audio.currentTime || 0);
   }
@@ -109,105 +109,32 @@
     if (nodes[next]) nodes[next].scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   }
 
-  function normalize(value) {
-    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase().replace(/\b(official|audio|video|lyrics?|lyric video|4k|hd|full song)\b/g, ' ')
-      .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
-  }
-
-  function titleCandidates(title) {
-    const original = String(title || '').trim();
-    const cleaned = original
-      .replace(/\s*[-|]\s*(official\s*)?(music\s*)?(video|audio|lyrics?).*$/i, '')
-      .replace(/\s*\((official\s*)?(music\s*)?(video|audio|lyrics?).*$/i, '')
-      .replace(/\s*\[[^\]]*(official|video|audio|lyrics?)[^\]]*\]/ig, '')
-      .replace(/\s*-\s*4k\b.*$/i, '').trim();
-    return [...new Set([original, cleaned].filter(Boolean))];
-  }
-
-  async function fetchJson(url, signal) {
+  async function findLyrics(song, signal) {
+    const params = new URLSearchParams({
+      title: String(song.title || ''),
+      artist: String(song.artistName || song.artist || ''),
+      durationSeconds: String(Number(song.durationSeconds) || 0),
+    });
     let response;
     try {
-      response = await fetch(url, { signal, headers: { Accept: 'application/json', 'X-User-Agent': 'MusicJP/1.0 (https://github.com/JAYAPRAKASHMM/music_app)' } });
+      response = await fetch('/api/lyrics?' + params, { signal, headers: { Accept: 'application/json' } });
     } catch (error) {
       if (error.name === 'AbortError') throw error;
-      throw new Error('Could not reach the lyrics service. Check your internet connection.');
+      throw new Error('Could not reach MusicJP lyrics service. Check your connection.');
     }
-    if (response.status === 404) return null;
-    if (response.status === 429) throw new Error('Lyrics service is rate-limiting requests. Please try again shortly.');
-    if (response.status >= 500) throw new Error('Lyrics service is temporarily unavailable. Try again in a moment.');
-    if (!response.ok) throw new Error('Lyrics service returned HTTP ' + response.status + '.');
-    const type = response.headers.get('content-type') || '';
-    if (!type.includes('application/json')) throw new Error('Lyrics service returned an unexpected response.');
-    return response.json();
-  }
-
-  function hasLyrics(item) {
-    return !!(item && (item.syncedLyrics || item.plainLyrics));
-  }
-
-  function scoreCandidate(item, title, artist) {
-    const wanted = normalize(title), found = normalize(item.trackName || item.name);
-    if (!wanted || !found) return -100;
-    let score = 0;
-    if (found === wanted) score += 100;
-    else if (found.startsWith(wanted) || wanted.startsWith(found)) score += 55;
-    else if (found.includes(wanted) || wanted.includes(found)) score += 35;
-    else {
-      const a = new Set(wanted.split(' ')), b = new Set(found.split(' '));
-      const overlap = [...a].filter(word => b.has(word)).length / Math.max(a.size, 1);
-      score += overlap * 30;
+    const payload = await response.json().catch(() => ({}));
+    if (response.status === 404) {
+      const error = new Error(payload.error || 'No matching lyrics were found in the available catalogues.');
+      error.code = payload.code || 'LYRICS_NOT_FOUND';
+      throw error;
     }
-    const expectedArtist = normalize(artist);
-    const actualArtist = normalize(item.artistName);
-    if (expectedArtist && actualArtist) {
-      if (expectedArtist === actualArtist) score += 25;
-      else if (actualArtist.includes(expectedArtist) || expectedArtist.includes(actualArtist)) score += 10;
-      else score -= 8;
+    if (response.status === 429 || response.status >= 500) {
+      const error = new Error(payload.error || 'Lyrics services are temporarily unavailable. Please try again.');
+      error.code = payload.code || 'LYRICS_SERVICE_UNAVAILABLE';
+      throw error;
     }
-    return score;
-  }
-
-  async function findLyrics(song, signal) {
-    const titles = titleCandidates(song.title);
-    const duration = Number(song.durationSeconds) || 0;
-    const artist = String(song.artistName || song.artist || '').trim();
-
-    // Signature lookup is useful only when we have an actual artist credit.
-    // YouTube channelTitle is a publisher/label frequently, so never pass it as artist.
-    if (artist) {
-      for (const title of titles) {
-        const params = new URLSearchParams({ track_name: title, artist_name: artist });
-        const exact = await fetchJson('https://lrclib.net/api/get?' + params.toString(), signal);
-        if (hasLyrics(exact)) return exact;
-        if (duration > 0) {
-          params.set('duration', String(Math.round(duration)));
-          const timed = await fetchJson('https://lrclib.net/api/get?' + params.toString(), signal);
-          if (hasLyrics(timed)) return timed;
-        }
-      }
-    }
-
-    // Search by title independently of publisher/channel name, then rank candidates.
-    for (const title of titles) {
-      const params = new URLSearchParams({ track_name: title });
-      const results = await fetchJson('https://lrclib.net/api/search?' + params.toString(), signal);
-      if (!Array.isArray(results) || !results.length) continue;
-      const ranked = results.filter(hasLyrics)
-        .map(item => ({ item, score: scoreCandidate(item, title, artist) }))
-        .sort((a, b) => b.score - a.score);
-      if (ranked.length && ranked[0].score >= 30) return ranked[0].item;
-    }
-
-    // Last-resort broad text search catches alternate punctuation and metadata.
-    const broad = await fetchJson('https://lrclib.net/api/search?' + new URLSearchParams({ q: titles.join(' ') }), signal);
-    if (Array.isArray(broad)) {
-      const ranked = broad.filter(hasLyrics)
-        .map(item => ({ item, score: scoreCandidate(item, titles[0], artist) }))
-        .sort((a, b) => b.score - a.score);
-      if (ranked.length && ranked[0].score >= 30) return ranked[0].item;
-    }
-    throw new Error('No matching lyrics were found in the available lyrics catalogue.');
+    if (!response.ok) throw new Error(payload.error || 'Lyrics lookup failed.');
+    return payload;
   }
 
   async function load(song) {
