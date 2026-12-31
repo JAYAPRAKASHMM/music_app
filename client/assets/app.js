@@ -1426,7 +1426,7 @@ function updateNativeProgress(positionMs, durationMs) {
 const nativePlayback = getNativePlayback();
 if (nativePlayback?.addListener) {
   nativePlayback.addListener('playbackEvent', ({ event, position, duration, error }) => {
-    if (event === 'progress') updateNativeProgress(position, duration);
+    if (event === 'progress') { updateNativeProgress(position, duration); window.MusicJPLyrics?.update((position || 0) / 1000); }
     else if (event === 'loading') {
       state.nativeLoadingStartedAt = Date.now();
       setLoading(true);

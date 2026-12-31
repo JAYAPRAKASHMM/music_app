@@ -955,3 +955,4 @@ select:focus-visible {
 .menu-item-btn:hover {
   opacity: 0.75;
 }
+\n.lyrics-panel{margin-top:18px;padding:16px;border:1px solid var(--line);border-radius:18px;background:rgba(0,0,0,.16)}.lyrics-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text-muted);font-size:.8rem;margin-bottom:12px}.lyrics-heading button{color:var(--text-main);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:7px 10px;font-size:.75rem}.lyrics-lines{max-height:250px;overflow-y:auto;display:grid;gap:12px;padding:8px 2px;scroll-behavior:smooth}.lyrics-line{color:var(--text-muted);font-size:1.05rem;font-weight:500;line-height:1.45;transition:color .2s,transform .2s,opacity .2s;opacity:.62}.lyrics-line.past{opacity:.38}.lyrics-line.active{color:var(--accent);opacity:1;transform:scale(1.025);transform-origin:left center;font-weight:700}\n

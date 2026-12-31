@@ -6,7 +6,7 @@ on:
       - mobile_app
       - feature/downloads
       - feature/musicjp-fast-start
-      - feature/musicjp-voice-control
+      - feature/musicjp-voice-control\n      - feature/musicjp-synced-lyrics
   workflow_dispatch:
 
 jobs:

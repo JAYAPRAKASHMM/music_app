@@ -8,7 +8,7 @@
     "start": "node server/src/index.js",
     "start:server": "node server/src/index.js",
     "dev": "node server/src/index.js",
-    "test": "node --test client/assets/voice-commands.test.js client/assets/local-song-library.test.js"
+    "test": "node --test client/assets/voice-commands.test.js client/assets/local-song-library.test.js client/assets/lyrics.test.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.2.0",
