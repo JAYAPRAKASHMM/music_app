@@ -19,9 +19,11 @@ test('scores exact title and matching duration above weak candidates', () => {
   assert.ok(exact >= 75);
 });
 
-test('rejects a same-title result with a clearly different credited artist', () => {
-  const score = scoreTrack({ trackName: 'Test Song', artistName: 'Different Artist', duration: 180 }, 'Test Song', 'Expected Artist', 180);
-  assert.ok(score < 75);
+test('penalizes a same-title result with a different credited artist without rejecting uploader metadata', () => {
+  const candidate = { trackName: 'Test Song', artistName: 'Different Artist', duration: 180 };
+  const mismatched = scoreTrack(candidate, 'Test Song', 'Expected Artist', 180);
+  const matched = scoreTrack({ ...candidate, artistName: 'Expected Artist' }, 'Test Song', 'Expected Artist', 180);
+  assert.ok(mismatched < matched);
 });
 
 test('rejects catalogue records containing only whitespace or timestamps', () => {
