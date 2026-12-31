@@ -49,10 +49,11 @@ public class VoiceControlService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) return START_NOT_STICKY;
         if (ACTION_START.equals(intent.getAction())) {
+            if (sessionRequested) return START_STICKY;
             sessionRequested = true;
             retryCount = 0;
             startVoiceForeground();
-            scheduleRecognition(200);
+            scheduleRecognition(500);
         } else if (ACTION_STOP.equals(intent.getAction())) {
             stopSession();
         }
@@ -132,7 +133,7 @@ public class VoiceControlService extends Service {
                 Log.w(TAG, "Recognition error=" + error);
                 if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
                     if (usingOnDeviceRecognition) {
-                        scheduleRecognition(700);
+                        scheduleRecognition(1400);
                     } else {
                         emit("state", "", "Listening stopped after no speech match", error);
                         stopSession();
@@ -151,13 +152,13 @@ public class VoiceControlService extends Service {
                         ? null
                         : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (matches == null || matches.isEmpty()) {
-                    scheduleRecognition(450);
+                    scheduleRecognition(1200);
                     return;
                 }
                 String transcript = matches.get(0);
                 Log.i(TAG, "Recognition result: " + transcript);
                 emit("result", transcript, "Heard: " + transcript, -9999);
-                scheduleRecognition(350);
+                scheduleRecognition(1200);
             });
         }
     }

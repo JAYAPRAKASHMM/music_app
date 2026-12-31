@@ -924,22 +924,25 @@ select:focus-visible {
   border-radius: 22px;
   touch-action: pan-y;
   user-select: none;
+  -webkit-user-select: none;
 }
 .media-swipe-track {
   display: flex;
   width: 200%;
   align-items: stretch;
-  transition: transform 320ms cubic-bezier(.2,.75,.25,1);
+  transform: translate3d(0,0,0);
+  transition: transform 280ms cubic-bezier(.2,.75,.25,1);
   will-change: transform;
+}
+.media-swipe[data-active-panel="1"] .media-swipe-track {
+  transform: translate3d(-50%,0,0);
 }
 .media-swipe-panel {
   flex: 0 0 50%;
   width: 50%;
   min-width: 0;
 }
-.media-swipe[data-active-panel="1"] .media-swipe-track {
-  transform: translateX(-50%);
-}
+
 .media-swipe .disc-stage {
   min-height: clamp(300px, 78vw, 440px);
 }
@@ -1124,27 +1127,3 @@ select:focus-visible {
 }
 
 
-/* Native horizontal scrolling + mandatory snap prevents the carousel from
-   stopping between panels on touch screens. */
-.media-swipe {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  scroll-behavior: smooth;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  touch-action: pan-x pan-y;
-}
-.media-swipe::-webkit-scrollbar { display: none; }
-.media-swipe-track {
-  transform: none !important;
-  transition: none !important;
-  width: 200%;
-}
-.media-swipe-panel {
-  flex: 0 0 50%;
-  width: 50%;
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
-}
-.media-swipe[data-active-panel="1"] .media-swipe-track { transform: none !important; }

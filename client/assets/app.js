@@ -1196,31 +1196,9 @@ let voiceProgressTimer = null;
 let followUpVoiceListening = false;
 let nativeVoiceActive = false;
 let musicWasPlayingBeforeVoice = false;
-let wakeToneContext = null;
-let lastAppWakeToneAt = 0;
-
 function playAppWakeTone() {
-  const now = Date.now();
-  if (now - lastAppWakeToneAt < 1000) return;
-  lastAppWakeToneAt = now;
-  try {
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContext) return;
-    wakeToneContext ||= new AudioContext();
-    if (wakeToneContext.state === 'suspended') wakeToneContext.resume().catch(() => {});
-    const oscillator = wakeToneContext.createOscillator();
-    const gain = wakeToneContext.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.value = 880;
-    gain.gain.setValueAtTime(0.22, wakeToneContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, wakeToneContext.currentTime + 0.12);
-    oscillator.connect(gain);
-    gain.connect(wakeToneContext.destination);
-    oscillator.start();
-    oscillator.stop(wakeToneContext.currentTime + 0.12);
-  } catch (error) {
-    console.warn('[MusicJP voice] App wake tone unavailable:', error);
-  }
+  // Deliberately silent: Android SpeechRecognizer may already emit system
+  // feedback tones. Avoid adding a second overlapping app-generated beep.
 }
 
 function showVoiceProgress(title, message, heard = '') {
@@ -1380,6 +1358,7 @@ async function startVoiceRecognition(options = {}) {
   musicWasPlayingBeforeVoice = !elements.audio.paused && !elements.audio.ended;
   const nativeVoice = window.Capacitor?.Plugins?.VoiceControlPlugin;
   if (nativeVoice && !options.silentDialog) {
+    if (nativeVoiceActive) return;
     showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
     try {
       await nativeVoice.startSession();
@@ -1514,6 +1493,7 @@ nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: v
   }
   if (voiceState === 'state') {
     if (message === 'Listening') {
+      nativeVoiceActive = true;
       musicWasPlayingBeforeVoice = !elements.audio.paused && !elements.audio.ended;
       voiceControlBtn?.classList.add('listening');
       setListenerStatus(true);
@@ -1572,7 +1552,9 @@ async function startDefaultVoiceListener() {
     }
   }
   try {
+    if (nativeVoiceActive) return;
     await window.Capacitor?.Plugins?.VoiceControlPlugin?.startSession?.();
+    nativeVoiceActive = true;
     setListenerStatus(true);
   } catch (error) {
     console.warn('[MusicJP voice] Default listener could not start:', error);

@@ -35,12 +35,11 @@
   const audio = document.getElementById('audio-player');
   let activePanel = 0, currentKey = '', requestId = 0;
   let lyricLines = [], activeLine = -1, synchronized = false;
+  let pointerStartX = 0, pointerStartY = 0, pointerTracking = false;
 
-  function syncPanelFromScroll() {
-    const width = swipe.clientWidth || 1;
-    const next = Math.round(swipe.scrollLeft / width) === 1 ? 1 : 0;
-    if (next === activePanel) return;
-    activePanel = next;
+  function paintPanel(index) {
+    activePanel = index === 1 ? 1 : 0;
+    swipe.dataset.activePanel = String(activePanel);
     vinylTab.classList.toggle('active', activePanel === 0);
     lyricsTab.classList.toggle('active', activePanel === 1);
     vinylTab.setAttribute('aria-selected', String(activePanel === 0));
@@ -48,17 +47,27 @@
   }
 
   function setPanel(index) {
-    activePanel = index === 1 ? 1 : 0;
-    vinylTab.classList.toggle('active', activePanel === 0);
-    lyricsTab.classList.toggle('active', activePanel === 1);
-    vinylTab.setAttribute('aria-selected', String(activePanel === 0));
-    lyricsTab.setAttribute('aria-selected', String(activePanel === 1));
-    swipe.scrollTo({ left: activePanel * swipe.clientWidth, behavior: 'smooth' });
+    paintPanel(index);
   }
 
   vinylTab.addEventListener('click', () => setPanel(0));
   lyricsTab.addEventListener('click', () => setPanel(1));
-  swipe.addEventListener('scroll', syncPanelFromScroll, { passive: true });
+  swipe.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    pointerStartX = event.clientX;
+    pointerStartY = event.clientY;
+    pointerTracking = true;
+  }, { passive: true });
+  swipe.addEventListener('pointerup', (event) => {
+    if (!pointerTracking) return;
+    pointerTracking = false;
+    const dx = event.clientX - pointerStartX;
+    const dy = event.clientY - pointerStartY;
+    if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.15) return;
+    setPanel(activePanel === 0 ? 1 : 0);
+  }, { passive: true });
+  swipe.addEventListener('pointercancel', () => { pointerTracking = false; });
+  swipe.addEventListener('lostpointercapture', () => { pointerTracking = false; });
 
   function renderLines(data) {
     lyricLines = data.lines;
