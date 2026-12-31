@@ -6,8 +6,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
-import android.content.IntentFilter;
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
@@ -42,7 +40,6 @@ public class VoiceControlService extends Service {
     private boolean listening;
     private boolean destroyed;
     private boolean usingOnDeviceRecognition;
-    private int retryCount;
     private long generation;
 
     @Override
@@ -51,9 +48,8 @@ public class VoiceControlService extends Service {
         if (ACTION_START.equals(intent.getAction())) {
             if (sessionRequested) return START_STICKY;
             sessionRequested = true;
-            retryCount = 0;
             startVoiceForeground();
-            scheduleRecognition(500);
+            scheduleRecognition(350);
         } else if (ACTION_STOP.equals(intent.getAction())) {
             stopSession();
         }
@@ -74,7 +70,7 @@ public class VoiceControlService extends Service {
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
                 emit("error", "", "No speech recognition provider is available", -1);
-                scheduleRecognition(15000);
+                stopSession();
                 return;
             }
             if (recognizer == null) {
@@ -94,7 +90,7 @@ public class VoiceControlService extends Service {
             request.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             request.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag());
             request.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
-            request.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            request.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
             request.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
             listening = true;
             recognizer.startListening(request);
@@ -104,7 +100,7 @@ public class VoiceControlService extends Service {
             listening = false;
             Log.e(TAG, "Recognition start failed", error);
             emit("error", "", "Voice recognition could not start", -2);
-            scheduleRecognition(1000);
+            stopSession();
         }
     }
 
@@ -116,49 +112,40 @@ public class VoiceControlService extends Service {
         @Override public void onRmsChanged(float rmsdB) {}
         @Override public void onBufferReceived(byte[] buffer) {}
         @Override public void onEndOfSpeech() {}
-        @Override public void onPartialResults(Bundle partialResults) {
-            main.post(() -> {
-                ArrayList<String> matches = partialResults == null
-                        ? null
-                        : partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (matches == null || matches.isEmpty()) return;
-                emit("partial", matches.get(0), "Heard: " + matches.get(0), -9999);
-            });
-        }
+        @Override public void onPartialResults(Bundle partialResults) {}
         @Override public void onEvent(int eventType, Bundle params) {}
 
         @Override public void onError(int error) {
             main.post(() -> {
+                if (expected != generation || !sessionRequested) return;
                 listening = false;
-                Log.w(TAG, "Recognition error=" + error);
+                Log.w(TAG, "Recognition ended with error=" + error);
                 if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    if (usingOnDeviceRecognition) {
-                        scheduleRecognition(1400);
-                    } else {
-                        emit("state", "", "Listening stopped after no speech match", error);
-                        stopSession();
-                    }
-                    return;
+                    emit("state", "", "No speech detected. Tap the microphone to try again.", error);
+                } else {
+                    emit("error", "", "Speech recognition error " + error, error);
                 }
-                emit("error", "", "Speech recognition error " + error, error);
-                scheduleRecognition(2000);
+                // One recognition request per user action. Never spin the microphone
+                // through repeated startListening() calls: that causes provider beeps.
+                stopSession();
             });
         }
 
         @Override public void onResults(Bundle results) {
             main.post(() -> {
+                if (expected != generation || !sessionRequested) return;
                 listening = false;
                 ArrayList<String> matches = results == null
                         ? null
                         : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (matches == null || matches.isEmpty()) {
-                    scheduleRecognition(1200);
-                    return;
+                if (matches != null && !matches.isEmpty()) {
+                    String transcript = matches.get(0);
+                    Log.i(TAG, "Recognition result received");
+                    emit("result", transcript, "Heard: " + transcript, -9999);
+                } else {
+                    emit("state", "", "No speech detected. Tap the microphone to try again.", SpeechRecognizer.ERROR_NO_MATCH);
                 }
-                String transcript = matches.get(0);
-                Log.i(TAG, "Recognition result: " + transcript);
-                emit("result", transcript, "Heard: " + transcript, -9999);
-                scheduleRecognition(1200);
+                stopSession();
             });
         }
     }
@@ -191,7 +178,7 @@ public class VoiceControlService extends Service {
         Notification notification = builder
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("MusicJP voice control")
-                .setContentText("Listening while MusicJP is active")
+                .setContentText("Listening for one voice command")
                 .setContentIntent(contentIntent)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -219,6 +206,10 @@ public class VoiceControlService extends Service {
     }
 
     private void stopSession() {
+        if (!sessionRequested && recognizer == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            return;
+        }
         sessionRequested = false;
         generation++;
         main.removeCallbacksAndMessages(null);

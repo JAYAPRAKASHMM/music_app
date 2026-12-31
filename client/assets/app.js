@@ -18,7 +18,7 @@ const AppConfig = (() => {
     set minDuration(val) { const s = getSaved(); s.minDuration = val; save(s); },
     get voiceListenerEnabled() {
       const saved = getSaved();
-      return saved.voiceListenerEnabled !== false;
+      return false;
     },
     set voiceListenerEnabled(val) {
       const s = getSaved();
@@ -856,12 +856,9 @@ document.getElementById('save-settings-btn')?.addEventListener('click', async ()
   const rawUrl = document.getElementById('config-default-url').value.trim();
   const apiKey = document.getElementById('config-api-key').value.trim();
   const listenerEnabled = document.getElementById('config-voice-listener')?.checked ?? true;
-  AppConfig.voiceListenerEnabled = listenerEnabled;
-  if (listenerEnabled) {
-    window.Capacitor?.Plugins?.VoiceControlPlugin?.startSession?.().catch(() => {});
-  } else {
-    window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
-  }
+  AppConfig.voiceListenerEnabled = false;
+  window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
+  setListenerStatus(false);
 
   if (minD > 0) AppConfig.minDuration = minD;
   if (tQ) AppConfig.trendingQuery = tQ;
@@ -1195,6 +1192,7 @@ let localSongCacheAt = 0;
 let voiceProgressTimer = null;
 let followUpVoiceListening = false;
 let nativeVoiceActive = false;
+let nativeVoiceStartPending = false;
 let musicWasPlayingBeforeVoice = false;
 function playAppWakeTone() {
   // Deliberately silent: Android SpeechRecognizer may already emit system
@@ -1247,13 +1245,9 @@ async function handleVoiceCommand(command) {
     return;
   }
   if (decision.activated) {
-    playAppWakeTone();
-    showVoiceProgress('Ready when you are', 'Say a command now. You have a few seconds.', command);
-    closeVoiceProgress(8000);
-    followUpVoiceListening = true;
-    setTimeout(() => {
-      if (followUpVoiceListening) startVoiceRecognition({ silentDialog: true });
-    }, 250);
+    showVoiceProgress('Wake phrase heard', 'For fewer microphone beeps, say “MusicJP” and your command together. You can also tap the mic again to say the command.', command);
+    closeVoiceProgress(5000);
+    followUpVoiceListening = false;
     return;
   }
   if (!decision.accepted) return;
@@ -1357,18 +1351,22 @@ async function handleVoiceCommand(command) {
 async function startVoiceRecognition(options = {}) {
   musicWasPlayingBeforeVoice = !elements.audio.paused && !elements.audio.ended;
   const nativeVoice = window.Capacitor?.Plugins?.VoiceControlPlugin;
-  if (nativeVoice && !options.silentDialog) {
-    if (nativeVoiceActive) return;
+  if (nativeVoice) {
+    if (nativeVoiceActive || nativeVoiceStartPending) return;
+    nativeVoiceStartPending = true;
     showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
     try {
       await nativeVoice.startSession();
       nativeVoiceActive = true;
       voiceControlBtn?.classList.add('listening');
+      setListenerStatus(true);
       return;
     } catch (error) {
       showVoiceProgress('Voice unavailable', error?.message || 'Could not start native voice recognition.');
       closeVoiceProgress(3500);
       return;
+    } finally {
+      nativeVoiceStartPending = false;
     }
   }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1457,8 +1455,9 @@ async function startVoiceRecognition(options = {}) {
 }
 
 voiceControlBtn?.addEventListener('click', () => {
-  if (nativeVoiceActive) {
+  if (nativeVoiceActive || nativeVoiceStartPending) {
     window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
+    nativeVoiceStartPending = false;
     nativeVoiceActive = false;
     voiceControlBtn?.classList.remove('listening');
     setListenerStatus(false);
@@ -1538,31 +1537,7 @@ nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: v
   }
 });
 
-async function startDefaultVoiceListener() {
-  if (!AppConfig.voiceListenerEnabled) {
-    setListenerStatus(false);
-    return;
-  }
-  const permissions = window.Capacitor?.Plugins?.VoicePermissionPlugin;
-  if (permissions) {
-    const state = await permissions.check();
-    if (!state.microphone) {
-      setListenerStatus(false);
-      return;
-    }
-  }
-  try {
-    if (nativeVoiceActive) return;
-    await window.Capacitor?.Plugins?.VoiceControlPlugin?.startSession?.();
-    nativeVoiceActive = true;
-    setListenerStatus(true);
-  } catch (error) {
-    console.warn('[MusicJP voice] Default listener could not start:', error);
-    setListenerStatus(false);
-  }
-}
-
-setTimeout(startDefaultVoiceListener, 800);
+setListenerStatus(false);
 
 const permissionDialog = document.getElementById('permission-dialog');
 const permissionAllow = document.getElementById('permission-allow');
@@ -1596,7 +1571,6 @@ async function requestFirstLaunchPermissions() {
 permissionAllow?.addEventListener('click', async () => {
   permissionDialog.close();
   await requestFirstLaunchPermissions();
-  await startDefaultVoiceListener();
   showVoiceProgress('Permissions checked', 'Tap the mic, then say “MusicJP” and a command.');
   closeVoiceProgress(2500);
 });

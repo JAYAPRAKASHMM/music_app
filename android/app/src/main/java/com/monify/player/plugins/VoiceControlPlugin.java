@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.util.Log;
-import android.content.IntentFilter;
 
 import androidx.core.content.ContextCompat;
 
@@ -63,6 +62,14 @@ public class VoiceControlPlugin extends Plugin {
                 new Intent(VoiceControlService.ACTION_STOP).setPackage(getContext().getPackageName())
         );
         call.resolve();
+    }
+
+    @Override
+    protected void handleOnPause() {
+        getContext().sendBroadcast(
+                new Intent(VoiceControlService.ACTION_STOP).setPackage(getContext().getPackageName())
+        );
+        super.handleOnPause();
     }
 
     @Override

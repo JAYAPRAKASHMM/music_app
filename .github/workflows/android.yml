@@ -6,6 +6,7 @@ on:
       - mobile_app
       - feature/downloads
       - feature/musicjp-swipeable-lyrics
+      - feature/musicjp-voice-stability
 
 # This environment variable opts GitHub actions into Node 24 runtime
 # to address the warning about Node 20 deprecation.
@@ -46,6 +47,8 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check client/assets/app.js
+          node --check client/assets/voice-commands.js
+          node --check client/assets/voice-commands.test.js
           node --check client/assets/lyrics.js
           node --check client/assets/lyrics.test.js
           node --check server/src/services/lyrics.service.js
