@@ -115,7 +115,7 @@
     // capacitor://localhost/api/lyrics, which has no Express route.
     if (window.Capacitor?.isNativePlatform?.()) {
       try {
-        const result = await window.MusicJPLyricsProvider.find(song);
+        const result = await window.MusicJPLyricsProvider.find(song, undefined, signal);
         if (!result) {
           const error = new Error('No sufficiently close title match with readable lyrics was found in LRCLIB.');
           error.code = 'LYRICS_NOT_FOUND';

@@ -6,28 +6,28 @@
 
   function normalize(value) {
     return String(value || '').normalize('NFC').toLocaleLowerCase()
-      .replace(/\\b(official|audio|video|lyrics?|lyric video|4k|hd|full song)\\b/g, ' ')
-      .replace(/\\[[^\\]]*\\]|\\([^)]*\\)/g, ' ')
-      .replace(/[^\\p{L}\\p{N}\\p{M}]+/gu, ' ').replace(/\\s+/g, ' ').trim();
+      .replace(/\b(official|audio|video|lyrics?|lyric video|4k|hd|full song)\b/g, ' ')
+      .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
+      .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').replace(/\s+/g, ' ').trim();
   }
 
   function titleCandidates(value) {
     const original = String(value || '').trim();
     const cleaned = original
-      .replace(/\\s*[-|–—]\\s*(official\\s*)?(music\\s*)?(video|audio|lyrics?).*$/i, '')
-      .replace(/\\s*\\((official\\s*)?(music\\s*)?(video|audio|lyrics?).*$/i, '')
-      .replace(/\\s*\\[[^\\]]*(official|video|audio|lyrics?)[^\\]]*\\]/ig, '')
-      .replace(/\\s*-\\s*4k\\b.*$/i, '').trim();
-    const firstPart = cleaned.split(/\\s+(?:-|–|—|\\|)\\s+/)[0]?.trim();
+      .replace(/\s*[-|–—]\s*(official\s*)?(music\s*)?(video|audio|lyrics?).*$/i, '')
+      .replace(/\s*\((official\s*)?(music\s*)?(video|audio|lyrics?).*$/i, '')
+      .replace(/\s*\[[^\]]*(official|video|audio|lyrics?)[^\]]*\]/ig, '')
+      .replace(/\s*-\s*4k\b.*$/i, '').trim();
+    const firstPart = cleaned.split(/\s+(?:-|–|—|\|)\s+/)[0]?.trim();
     return [...new Set([original, cleaned, firstPart].filter(Boolean))].slice(0, 4);
   }
 
   function hasReadableLyrics(record) {
     if (record?.instrumental) return true;
     const plain = String(record?.plainLyrics || '').trim();
-    const synced = String(record?.syncedLyrics || '').replace(/\\r/g, '')
-      .replace(/\\[\\d{1,2}:\\d{2}(?:[.:]\\d{1,3})?\\]/g, '')
-      .replace(/\\[[^\\]]+\\]/g, '').trim();
+    const synced = String(record?.syncedLyrics || '').replace(/\r/g, '')
+      .replace(/\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/g, '')
+      .replace(/\[[^\]]+\]/g, '').trim();
     return Boolean(plain || synced);
   }
 
@@ -54,7 +54,7 @@
     return score;
   }
 
-  async function find(song, fetchImpl = root.fetch.bind(root)) {
+  async function find(song, fetchImpl = root.fetch.bind(root), signal) {
     const titles = titleCandidates(song?.title);
     if (!titles.length) return null;
     const candidates = [];
@@ -65,7 +65,7 @@
       const url = API + '/search?' + params.toString();
       if (searched.has(url)) continue;
       searched.add(url);
-      const response = await fetchImpl(url, { headers: CLIENT_HEADER });
+      const response = await fetchImpl(url, { headers: CLIENT_HEADER, signal });
       if (response.status === 429) {
         const error = new Error('LRCLIB is rate-limiting requests. Please retry shortly.');
         error.code = 'PROVIDER_RATE_LIMIT';
@@ -89,7 +89,7 @@
 
     if (!candidates.length) {
       const query = titles[titles.length - 1];
-      const response = await fetchImpl(API + '/search?' + new URLSearchParams({ q: query }), { headers: CLIENT_HEADER });
+      const response = await fetchImpl(API + '/search?' + new URLSearchParams({ q: query }), { headers: CLIENT_HEADER, signal });
       if (response.status === 429) {
         const error = new Error('LRCLIB is rate-limiting requests. Please retry shortly.');
         error.code = 'PROVIDER_RATE_LIMIT';
