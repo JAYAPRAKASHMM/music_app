@@ -5,6 +5,7 @@ on:
     branches: 
       - mobile_app
       - feature/downloads
+      - feature/musicjp-swipeable-lyrics
 
 # This environment variable opts GitHub actions into Node 24 runtime
 # to address the warning about Node 20 deprecation.
@@ -41,6 +42,9 @@ jobs:
         run: |
           npm install
           npm install @capacitor/core @capacitor/cli
+
+      - name: Run JavaScript tests
+        run: npm test
 
       # Sync Capacitor project
       - name: Sync Capacitor
