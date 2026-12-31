@@ -46,6 +46,8 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check client/assets/app.js
+          node --check client/assets/lyrics-provider.js
+          node --check client/assets/lyrics-provider.test.js
           node --check client/assets/lyrics.js
           node --check client/assets/lyrics.test.js
           node --check server/src/services/lyrics.service.js

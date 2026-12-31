@@ -110,6 +110,25 @@
   }
 
   async function findLyrics(song, signal) {
+    // Capacitor's WebView is not served by the Express /api origin. On Android,
+    // call LRCLIB directly (it explicitly enables CORS) instead of requesting
+    // capacitor://localhost/api/lyrics, which has no Express route.
+    if (window.Capacitor?.isNativePlatform?.()) {
+      try {
+        const result = await window.MusicJPLyricsProvider.find(song);
+        if (!result) {
+          const error = new Error('No sufficiently close title match with readable lyrics was found in LRCLIB.');
+          error.code = 'LYRICS_NOT_FOUND';
+          throw error;
+        }
+        return result;
+      } catch (error) {
+        if (error.name === 'AbortError') throw error;
+        if (error.code) throw error;
+        throw new Error('Could not reach LRCLIB directly from Android. ' + (error.message || 'Check your connection.'));
+      }
+    }
+
     const params = new URLSearchParams({
       title: String(song.title || ''),
       artist: String(song.artistName || song.artist || ''),

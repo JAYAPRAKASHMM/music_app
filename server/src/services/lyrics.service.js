@@ -27,7 +27,9 @@ function titleCandidates(value) {
     .replace(/\s*\((official\s*)?(music\s*)?(video|audio|lyrics?).*$/i, '')
     .replace(/\s*\[[^\]]*(official|video|audio|lyrics?)[^\]]*\]/ig, '')
     .replace(/\s*-\s*4k\b.*$/i, '').trim();
-  return [...new Set([original, cleaned].filter(Boolean))];
+  // YouTube titles commonly use "Song - Artist"; keep the song-side variant.
+  const firstPart = cleaned.split(/\s+(?:-|–|—|\|)\s+/)[0]?.trim();
+  return [...new Set([original, cleaned, firstPart].filter(Boolean))];
 }
 
 function scoreTrack(candidate, title, artist, duration) {
@@ -47,7 +49,7 @@ function scoreTrack(candidate, title, artist, duration) {
   if (expectedArtist && actualArtist) {
     if (expectedArtist === actualArtist) score += 28;
     else if (actualArtist.includes(expectedArtist) || expectedArtist.includes(actualArtist)) score += 12;
-    else return -100;
+    else score -= 35; // Channel/uploader metadata is often not the recording artist.
   }
   const candidateDuration = Number(candidate.duration || candidate.track?.track_length || 0);
   if (duration > 0 && candidateDuration > 0) {
@@ -125,6 +127,7 @@ async function fetchLrclib(song, titles) {
   const duration = Number(song.durationSeconds) || 0;
   const artist = String(song.artistName || song.artist || '').trim();
   const headers = {
+    'User-Agent': 'MusicJP/1.0 (https://github.com/JAYAPRAKASHMM/music_app)',
     'X-User-Agent': 'MusicJP/1.0 (https://github.com/JAYAPRAKASHMM/music_app)',
   };
   const candidates = [];
@@ -133,10 +136,16 @@ async function fetchLrclib(song, titles) {
     for (const title of titles) {
       const params = new URLSearchParams({ track_name: title, artist_name: artist });
       if (duration > 0) params.set('duration', String(Math.round(duration)));
-      const exact = await requestJson(LRCLIB_BASE + '/get?' + params, { headers });
+      let exact = await requestJson(LRCLIB_BASE + '/get?' + params, { headers });
+      // YouTube duration metadata can differ from the canonical release by more
+      // than LRCLIB's strict exact-match tolerance. Retry without duration.
+      if (!exact && duration > 0) {
+        params.delete('duration');
+        exact = await requestJson(LRCLIB_BASE + '/get?' + params, { headers });
+      }
       if (exact && hasReadableLyrics(exact)) {
         const score = scoreTrack(exact, title, artist, duration);
-        if (score >= 75) return normalizeResult(exact, 'LRCLIB', score);
+        if (score >= 55) return normalizeResult(exact, 'LRCLIB', score);
       }
     }
   }
@@ -152,17 +161,21 @@ async function fetchLrclib(song, titles) {
     }
   }
 
-  const broad = await requestJson(LRCLIB_BASE + '/search?' + new URLSearchParams({ q: titles.join(' ') }), { headers });
-  if (Array.isArray(broad)) {
-    for (const item of broad) {
-      if (item.syncedLyrics || item.plainLyrics || item.instrumental) {
-        candidates.push({ item, score: scoreTrack(item, titles[0], artist, duration) });
+  // q searches every metadata field and can return noisy/empty records. Search
+  // each concise title independently and never accept a record without lyrics.
+  for (const title of titles.slice(0, 4)) {
+    const broad = await requestJson(LRCLIB_BASE + '/search?' + new URLSearchParams({ q: title }), { headers });
+    if (Array.isArray(broad)) {
+      for (const item of broad) {
+        if (hasReadableLyrics(item)) {
+          candidates.push({ item, score: scoreTrack(item, title, artist, duration) });
+        }
       }
     }
   }
 
   candidates.sort((a, b) => b.score - a.score);
-  if (candidates.length && candidates[0].score >= 75) {
+  if (candidates.length && candidates[0].score >= 55) {
     return normalizeResult(candidates[0].item, 'LRCLIB', candidates[0].score);
   }
   return null;
@@ -292,4 +305,4 @@ function getProviderStatus() {
   };
 }
 
-module.exports = { getLyrics, getProviderStatus, normalize, scoreTrack, hasReadableLyrics };
+module.exports = { getLyrics, getProviderStatus, normalize, scoreTrack, hasReadableLyrics, titleCandidates };
