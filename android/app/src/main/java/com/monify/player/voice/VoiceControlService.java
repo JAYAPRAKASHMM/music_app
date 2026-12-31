@@ -131,17 +131,8 @@ public class VoiceControlService extends Service {
             main.post(() -> {
                 listening = false;
                 Log.w(TAG, "Recognition error=" + error);
-                if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                    if (usingOnDeviceRecognition) {
-                        scheduleRecognition(1400);
-                    } else {
-                        emit("state", "", "Listening stopped after no speech match", error);
-                        stopSession();
-                    }
-                    return;
-                }
-                emit("error", "", "Speech recognition error " + error, error);
-                scheduleRecognition(2000);
+                emit("state", "", "Listening stopped after no speech match", error);
+                stopSession();
             });
         }
 
@@ -152,13 +143,14 @@ public class VoiceControlService extends Service {
                         ? null
                         : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (matches == null || matches.isEmpty()) {
-                    scheduleRecognition(1200);
+                    emit("state", "", "No command heard", SpeechRecognizer.ERROR_NO_MATCH);
+                    stopSession();
                     return;
                 }
                 String transcript = matches.get(0);
                 Log.i(TAG, "Recognition result: " + transcript);
                 emit("result", transcript, "Heard: " + transcript, -9999);
-                scheduleRecognition(1200);
+                stopSession();
             });
         }
     }
