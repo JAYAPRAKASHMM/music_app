@@ -1,6 +1,6 @@
 # Monify
 
-Monify is a local music-streaming app that takes a YouTube or YouTube Music URL, extracts the best available audio with `yt-dlp`, transcodes it to MP3 with `ffmpeg`, and streams it directly to the browser without writing media files to disk.
+Monify is a local music-streaming app that takes a YouTube or YouTube Music URL, extracts the best available audio with `yt-dlp`, transcodes it to MP3 with `ffmpeg`, and streams it directly to the browser without writing media files to disk. It also features a robust offline playback engine via Android Capacitor to play embedded high-resolution local `.mp3` and `.m4a` files.
 
 ## Project Structure
 
@@ -70,6 +70,8 @@ Then open the URL shown in the terminal. If port `3001` is already in use, the s
 ## API Endpoints
 
 - `GET /api/health`
+- `GET /api/lyrics?title=<song>&artist=<artist>&durationSeconds=<seconds>`
+- `GET /api/lyrics/providers`
 - `GET /api/search?q=<query>`
 - `GET /api/resolve?url=<youtube-url>`
 - `GET /api/stream?url=<youtube-url>&quality=<bitrate>`
@@ -88,4 +90,22 @@ Supported quality values:
 
 - Media is streamed through memory pipes; songs are not stored as files by the app.
 - Search results are cached server-side, and the UI preloads a small Tamil trending set for quick discovery.
+- **Offline Mode:** The Android version leverages native Capacitor plugins to scan, extract ID3 format album art, and locally stream native `.mp3` and `.m4a` files directly from the device's Downloads folder without any network API dependencies.
 - If playback fails, check the server terminal first because most failures come from invalid URLs, unavailable videos, missing API keys, or `yt-dlp` extraction issues.
+
+
+## Lyrics providers
+
+MusicJP resolves lyrics on the Express backend through a provider manager:
+
+1. LRCLIB is the primary source for synced or plain lyrics.
+2. Musixmatch is queried only when \`MUSIXMATCH_API_KEY\` is configured on the server. Keep this key private; never place it in client code or Android assets. Access to full lyrics depends on the Musixmatch developer plan and applicable display terms.
+3. Audio transcription is not enabled by default. It requires an audio source that MusicJP is authorized to process, plus an enabled transcription service. MusicJP will not extract or upload third-party streaming audio for transcription automatically.
+
+Set the optional server environment variable:
+
+\`\`\`env
+MUSIXMATCH_API_KEY=
+\`\`\`
+
+The lyrics API returns provider provenance and separates a genuine catalogue miss from provider/network failures. Results are cached in server memory for six hours. LRCLIB requests identify MusicJP and follow provider response status codes; avoid repeated retries when rate-limited.

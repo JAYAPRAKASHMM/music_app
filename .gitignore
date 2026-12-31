@@ -1,3 +1,4 @@
+node_modules/
 server/node_modules/
 server/npm-debug.log*
 *.log
@@ -8,3 +9,6 @@ api.apikey
 *.out
 *.err
 .env*
+!android/app/src/main/assets/bin/
+!android/app/src/main/assets/bin/*
+!.github/workflows/android.yml

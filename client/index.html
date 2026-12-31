@@ -3,14 +3,14 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Monify</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
   <link rel="shortcut icon" href="/assets/logo.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/styles.css?v=8">
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 
@@ -28,33 +28,83 @@
         <i data-lucide="search"></i>
         <span>Search</span>
       </button>
+      <button class="voice-trigger" id="voice-control" type="button" title="Start voice command" aria-label="Start voice command">
+        <i data-lucide="mic"></i>
+      </button>
+      <button class="voice-status-toggle" id="voice-listener-status" type="button" title="MusicJP listener status">
+        <span class="voice-status-dot"></span>
+        <span id="voice-listener-label">Starting listener...</span>
+      </button>
+      <button class="voice-trigger" id="voice-info" type="button" title="MusicJP commands" aria-label="MusicJP commands">
+        <i data-lucide="info"></i>
+      </button>
     </header>
 
     <section class="player-card">
-      <div class="quality-anchor">
+      <div class="quality-anchor" style="display: flex; gap: 12px; align-items: center;">
+        <button class="btn-icon menu-trigger" id="downloads-trigger" title="Local Downloads" type="button">
+          <i data-lucide="folder-down"></i>
+        </button>
         <button class="btn-icon menu-trigger" id="quality-menu-btn" title="Quality settings" type="button">
           <i data-lucide="more-horizontal"></i>
         </button>
         <div id="quality-menu" class="quality-menu hidden">
-          <p class="menu-title">Audio Quality</p>
-          <select id="quality-select">
-            <option value="320k">320k Ultra</option>
-            <option value="256k">256k High</option>
-            <option value="192k">192k Balanced</option>
-            <option value="128k" selected>128k Standard</option>
-            <option value="96k">96k Data Saver</option>
-            <option value="64k">64k Low Bandwidth</option>
-          </select>
+          <div id="main-quality-options" style="display:flex; flex-direction:column; gap:16px;">
+            <button class="menu-item-btn" id="open-resolutions-btn" type="button" style="background:transparent; border:none; color:var(--text-main); font-size:1rem; cursor:pointer; display:flex; align-items:center; gap:12px; width:100%; text-align:left;">
+              <i data-lucide="music" style="width: 18px; height: 18px;"></i> Quality
+            </button>
+            <button class="menu-item-btn" id="open-config-btn" type="button" style="background:transparent; border:none; color:var(--text-main); font-size:1rem; cursor:pointer; display:flex; align-items:center; gap:12px; width:100%; text-align:left;">
+              <i data-lucide="settings" style="width: 18px; height: 18px;"></i> Config
+            </button>
+            <button class="menu-item-btn" id="clear-cache-btn" type="button" style="background:transparent; border:none; color:#ff4d4d; font-size:1rem; cursor:pointer; display:flex; align-items:center; gap:12px; width:100%; text-align:left;">
+              <i data-lucide="trash-2" style="width: 18px; height: 18px;"></i> Clear Caches
+            </button>
+          </div>
+          <div id="resolutions-submenu" class="hidden">
+            <button class="menu-item-btn" id="back-to-main-btn" type="button" style="background:transparent; border:none; color:var(--text-muted); font-size:0.9rem; cursor:pointer; margin-bottom:12px; display:flex; align-items:center; gap:4px; margin-top:-4px;">
+              <i data-lucide="arrow-left" style="width: 16px; height: 16px;"></i> Back
+            </button>
+            <p class="menu-title">Audio Quality</p>
+            <div id="custom-quality-select" style="display:flex; flex-direction:column; gap:8px;">
+              <button type="button" class="qc-btn" data-val="320k">320k Ultra</button>
+              <button type="button" class="qc-btn" data-val="256k">256k High</button>
+              <button type="button" class="qc-btn" data-val="192k">192k Balanced</button>
+              <button type="button" class="qc-btn active" data-val="128k">128k Standard</button>
+              <button type="button" class="qc-btn" data-val="96k">96k Data Saver</button>
+              <button type="button" class="qc-btn" data-val="64k">64k Low</button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="disc-stage">
-        <div class="vinyl-disc" id="vinyl-disc">
-          <img class="disk-base" src="/assets/disk.svg" alt="Disk">
-          <div class="disc-art">
-            <img id="disc-thumbnail" src="" alt="Song thumbnail">
-          </div>
+      <div class="media-swipe" id="media-swipe" aria-label="Now playing media. Swipe between the vinyl and lyrics.">
+        <div class="media-swipe-track" id="media-swipe-track">
+          <section class="media-swipe-panel" aria-label="Vinyl artwork">
+            <div class="disc-stage">
+              <div class="vinyl-disc" id="vinyl-disc">
+                <img class="disk-base" src="/assets/disk.svg" alt="Disk">
+                <div class="disc-art">
+                  <img id="disc-thumbnail" src="" alt="Song thumbnail">
+                </div>
+              </div>
+            </div>
+          </section>
+          <section class="media-swipe-panel lyrics-board" id="lyrics-board" aria-label="Song lyrics" aria-live="polite">
+            <div class="lyrics-board-head">
+              <div>
+                <p class="eyebrow">Now playing</p>
+                <h3>Lyrics</h3>
+              </div>
+              <span class="lyrics-sync-state" id="lyrics-sync-state">Waiting for song</span>
+            </div>
+            <p class="lyrics-message" id="lyrics-message">Choose a song to find its lyrics.</p>
+            <div class="lyrics-lines" id="lyrics-lines"></div>
+          </section>
         </div>
+      </div>
+      <div class="media-swipe-tabs" role="tablist" aria-label="Player display">
+        <button class="media-tab active" id="vinyl-tab" type="button" role="tab" aria-selected="true" data-panel="0">Vinyl</button>
+        <button class="media-tab" id="lyrics-tab" type="button" role="tab" aria-selected="false" data-panel="1">Lyrics</button>
       </div>
 
       <div class="player-info">
@@ -96,9 +146,7 @@
 
         <p class="status" id="player-status"></p>
 
-        <div class="action-row">
-          <button class="btn-up-next" id="up-next-btn" type="button">Play Something New</button>
-        </div>
+
       </div>
     </section>
   </main>
@@ -126,10 +174,135 @@
     </section>
   </main>
 
+  <main class="view-container hidden" id="downloads-view">
+    <section class="search-card">
+      <header class="search-header">
+        <div class="search-form">
+          <div class="search-input-wrap">
+            <button type="button" class="btn-icon" id="downloads-back-btn" aria-label="Back to player">
+              <i data-lucide="arrow-left"></i>
+            </button>
+            <input id="downloads-search-input" type="text" placeholder="Search downloaded songs" autocomplete="off">
+          </div>
+        </div>
+      </header>
+
+      <div class="results-meta">
+        <span class="eyebrow" id="downloads-results-label">Local Downloads</span>
+        <span class="count" id="downloads-count"></span>
+      </div>
+
+      <div class="results-container" id="downloads-results"></div>
+      
+      <div class="pagination-controls hidden" id="downloads-pagination">
+        <button class="downloads-trigger" id="downloads-prev-page" disabled>
+          <i data-lucide="chevron-left"></i> Back
+        </button>
+        <span id="downloads-page-info" class="page-info">Page 1</span>
+        <button class="downloads-trigger" id="downloads-next-page" disabled>
+          Next <i data-lucide="chevron-right"></i>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="voice-progress-dialog" id="voice-progress-dialog" aria-live="polite" aria-labelledby="voice-progress-title">
+    <div class="voice-bot-status">
+      <span class="voice-bot-dot"></span>
+      <span id="voice-bot-state">Listening</span>
+    </div>
+    <h2 id="voice-progress-title">MusicJP</h2>
+    <p id="voice-progress-message">Say “MusicJP” and a command.</p>
+    <p id="voice-heard-message" class="voice-heard hidden"></p>
+    <button id="voice-progress-close" type="button" class="voice-progress-close">Close</button>
+  </dialog>
+
+  <dialog class="voice-progress-dialog" id="voice-info-dialog" aria-labelledby="voice-info-title">
+    <h2 id="voice-info-title">MusicJP commands</h2>
+    <p>Say “MusicJP” alone, wait for the cue, then say:</p>
+    <ul class="voice-command-list">
+      <li><strong>play a song</strong> — play a random downloaded song</li>
+      <li><strong>play from online [song]</strong> — search and play online</li>
+      <li><strong>pause</strong>, <strong>resume</strong>, or <strong>stop</strong></li>
+      <li><strong>next</strong> or <strong>previous</strong></li>
+    </ul>
+    <button id="voice-info-close" type="button" class="voice-progress-close">Close</button>
+  </dialog>
+
+  <dialog class="voice-progress-dialog" id="permission-dialog" aria-live="polite" aria-labelledby="permission-title">
+    <h2 id="permission-title">Allow MusicJP access</h2>
+    <p>MusicJP needs microphone, downloaded-music, and notification permissions for voice and playback controls.</p>
+    <button id="permission-allow" type="button" class="voice-progress-close">Allow permissions</button>
+  </dialog>
+
+  <div id="settings-modal" class="modal hidden settings-modal">
+    <div class="settings-dialog">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <h2 style="margin:0; font-size:1.2rem;">Configuration</h2>
+        <button id="close-settings-btn" style="background:none; border:none; color:white; cursor:pointer;"><i data-lucide="x"></i></button>
+      </div>
+
+      <div class="settings-fields">
+        <div>
+          <label style="display:flex; justify-content:space-between; font-size:0.9rem; margin-bottom:6px; color:var(--text-muted);">Ignore videos shorter than (sec)
+             <button id="reset-min-duration" style="background:none; border:none; color:var(--primary); font-size:0.8rem; cursor:pointer;">Reset</button>
+          </label>
+          <input id="config-min-duration" type="number" style="width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:var(--bg-main); color:white; font-family:inherit;">
+        </div>
+        
+        <div>
+          <label style="display:flex; justify-content:space-between; font-size:0.9rem; margin-bottom:6px; color:var(--text-muted);">Trending Search Query
+             <button id="reset-trending-query" style="background:none; border:none; color:var(--primary); font-size:0.8rem; cursor:pointer;">Reset</button>
+          </label>
+          <input id="config-trending-query" type="text" style="width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:var(--bg-main); color:white; font-family:inherit;">
+        </div>
+
+        <div>
+          <label style="display:flex; justify-content:space-between; font-size:0.9rem; margin-bottom:6px; color:var(--text-muted);">Trending Limit
+             <button id="reset-trending-limit" style="background:none; border:none; color:var(--primary); font-size:0.8rem; cursor:pointer;">Reset</button>
+          </label>
+          <input id="config-trending-limit" type="number" style="width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:var(--bg-main); color:white; font-family:inherit;">
+        </div>
+
+        <div>
+          <label style="display:flex; justify-content:space-between; font-size:0.9rem; margin-bottom:6px; color:var(--text-muted);">Default Song (YouTube URL)
+             <button id="reset-default-song" style="background:none; border:none; color:var(--primary); font-size:0.8rem; cursor:pointer;">Reset</button>
+          </label>
+          <input id="config-default-url" type="text" placeholder="https://youtube.com/watch?v=..." style="width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:var(--bg-main); color:white; font-family:inherit;">
+        </div>
+
+        <div>
+          <label style="display:flex; justify-content:space-between; font-size:0.9rem; margin-bottom:6px; color:var(--text-muted);">YouTube API Key
+             <button id="reset-api-key" style="background:none; border:none; color:var(--primary); font-size:0.8rem; cursor:pointer;">Reset</button>
+          </label>
+          <input id="config-api-key" type="password" placeholder="Enter your YouTube API key" style="width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:var(--bg-main); color:white; font-family:inherit;">
+        </div>
+
+        <div>
+          <label style="display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:0.95rem; color:var(--text-main);">
+            <span>Listen for “MusicJP” automatically</span>
+            <input id="config-voice-listener" type="checkbox" checked style="width:20px; height:20px; accent-color:var(--accent);">
+          </label>
+          <p style="margin:6px 0 0; font-size:0.82rem; color:var(--text-muted);">Starts after permissions while MusicJP is open.</p>
+        </div>
+
+      </div>
+      <div class="settings-footer">
+        <button id="save-settings-btn" type="button">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-top-container" style="position:fixed; top:16px; left:50%; transform:translateX(-50%); z-index:9999; display:flex; flex-direction:column; gap:8px; align-items:center;"></div>
+  <div id="toast-container" style="position:fixed; bottom:20px; left:50%; transform:translateX(-50%); z-index:9999; display:flex; flex-direction:column; gap:10px; align-items:center;"></div>
+
   <audio id="audio-player"></audio>
   <input type="hidden" id="url-input">
-  <script src="/assets/config.js"></script>
-  <script src="/assets/app.js"></script>
+  <script src="/assets/config.js?v=7"></script>
+  <script src="/assets/voice-commands.js?v=1"></script>
+  <script src="/assets/lyrics-provider.js?v=1"></script>
+  <script src="/assets/lyrics.js?v=5"></script>
+  <script src="/assets/app.js?v=7"></script>
 </body>
 
 </html>
