@@ -292,26 +292,6 @@ function renderResults(items) {
     elements.results.appendChild(btn);
   });
 
-  const voiceListenerStatus = document.getElementById('voice-listener-status');
-  const voiceListenerLabel = document.getElementById('voice-listener-label');
-
-  function setListenerStatus(active) {
-    nativeVoiceActive = active;
-    voiceListenerStatus?.classList.toggle('active', active);
-    if (voiceListenerLabel) voiceListenerLabel.textContent = active ? 'Listener on' : 'Listener off';
-    voiceControlBtn?.classList.toggle('listening', active);
-  }
-
-  voiceListenerStatus?.addEventListener('click', () => {
-    if (nativeVoiceActive) {
-      window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
-      setListenerStatus(false);
-    } else {
-      showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
-      startVoiceRecognition();
-    }
-  });
-
   refreshIcons();
 }
 
@@ -1178,6 +1158,26 @@ downloadsNextPage?.addEventListener('click', () => {
 });
 
 const voiceControlBtn = document.getElementById('voice-control');
+
+const voiceListenerStatus = document.getElementById('voice-listener-status');
+const voiceListenerLabel = document.getElementById('voice-listener-label');
+
+function setListenerStatus(active) {
+  nativeVoiceActive = active;
+  voiceListenerStatus?.classList.toggle('active', active);
+  if (voiceListenerLabel) voiceListenerLabel.textContent = active ? 'Listener on' : 'Listener off';
+  voiceControlBtn?.classList.toggle('listening', active);
+}
+
+voiceListenerStatus?.addEventListener('click', () => {
+  if (nativeVoiceActive) {
+    window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
+    setListenerStatus(false);
+  } else {
+    startVoiceRecognition();
+  }
+});
+
 const voiceProgressDialog = document.getElementById('voice-progress-dialog');
 const voiceProgressTitle = document.getElementById('voice-progress-title');
 const voiceProgressMessage = document.getElementById('voice-progress-message');
@@ -1245,8 +1245,8 @@ async function handleVoiceCommand(command) {
     return;
   }
   if (decision.activated) {
-    showVoiceProgress('Wake phrase heard', 'For fewer microphone beeps, say “MusicJP” and your command together. You can also tap the mic again to say the command.', command);
-    closeVoiceProgress(5000);
+    showVoiceProgress('MusicJP is ready', 'Wake phrase detected. Tap the microphone again and say your command.', command);
+    closeVoiceProgress(6500);
     followUpVoiceListening = false;
     return;
   }
@@ -1354,7 +1354,7 @@ async function startVoiceRecognition(options = {}) {
   if (nativeVoice) {
     if (nativeVoiceActive || nativeVoiceStartPending) return;
     nativeVoiceStartPending = true;
-    showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
+    if (!options.silentDialog) showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
     try {
       await nativeVoice.startSession();
       nativeVoiceActive = true;

@@ -65,14 +65,6 @@ public class VoiceControlPlugin extends Plugin {
     }
 
     @Override
-    protected void handleOnPause() {
-        getContext().sendBroadcast(
-                new Intent(VoiceControlService.ACTION_STOP).setPackage(getContext().getPackageName())
-        );
-        super.handleOnPause();
-    }
-
-    @Override
     protected void handleOnDestroy() {
         if (registered) {
             try { getContext().unregisterReceiver(receiver); } catch (RuntimeException ignored) {}
