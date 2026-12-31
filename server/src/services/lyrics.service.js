@@ -9,10 +9,15 @@ const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 6500;
 
 function normalize(value) {
-  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase().replace(/\b(official|audio|video|lyrics?|lyric video|4k|hd|full song)\b/g, ' ')
-    .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
-    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  const text = Array.from(String(value || '').normalize('NFC'), (character) =>
+    /\\p{Script=Latin}/u.test(character)
+      ? character.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+      : character,
+  ).join('');
+  return text.toLocaleLowerCase()
+    .replace(/\\b(official|audio|video|lyrics?|lyric video|4k|hd|full song)\\b/g, ' ')
+    .replace(/\\[[^\\]]*\\]|\\([^)]*\\)/g, ' ')
+    .replace(/[^\\p{L}\\p{N}\\p{M}]+/gu, ' ').replace(/\\s+/g, ' ').trim();
 }
 
 function titleCandidates(value) {
