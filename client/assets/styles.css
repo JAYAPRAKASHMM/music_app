@@ -1046,7 +1046,8 @@ select:focus-visible {
   }
   body { min-height: 100svh; }
   .view-container {
-    width: min(100% - 16px, 560px);
+    width: calc(100% - 16px);
+    max-width: 560px;
     height: auto;
     min-height: 100svh;
     max-height: none;
