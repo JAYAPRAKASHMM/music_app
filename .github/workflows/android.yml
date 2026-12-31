@@ -6,7 +6,8 @@ on:
       - mobile_app
       - feature/downloads
       - feature/musicjp-fast-start
-      - feature/musicjp-voice-control\n      - feature/musicjp-synced-lyrics
+      - feature/musicjp-voice-control
+      - feature/musicjp-synced-lyrics
   workflow_dispatch:
 
 jobs:
@@ -31,7 +32,7 @@ jobs:
       - name: Install project dependencies
         run: npm ci
 
-      - name: Test voice command and queue logic
+      - name: Test voice, queue and lyrics logic
         run: npm test
 
       - name: Sync Capacitor project
