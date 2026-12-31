@@ -12,7 +12,7 @@ function normalize(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase().replace(/\b(official|audio|video|lyrics?|lyric video|4k|hd|full song)\b/g, ' ')
     .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function titleCandidates(value) {
