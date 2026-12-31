@@ -254,6 +254,7 @@ async function selectVideo(video, options = {}) {
 
   state.selectedVideo = resolvedVideo;
   applySongToUi(state.selectedVideo);
+  window.MusicJPLyrics?.load(state.selectedVideo);
 
   if (!options.keepStatus) {
     setPlayerStatus('Ready to play');
