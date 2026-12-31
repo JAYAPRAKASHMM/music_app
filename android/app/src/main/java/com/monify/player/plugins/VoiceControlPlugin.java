@@ -15,10 +15,20 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.monify.player.voice.VoiceControlService;
+import com.monify.player.voice.WakeWordService;
 
 @CapacitorPlugin(name = "VoiceControlPlugin")
 public class VoiceControlPlugin extends Plugin {
     private boolean registered;
+    private boolean wakeReceiverRegistered;
+    private final BroadcastReceiver wakeReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            JSObject data = new JSObject();
+            data.put("event", intent.getStringExtra("event"));
+            data.put("message", intent.getStringExtra("message"));
+            notifyListeners("wakeWordEvent", data);
+        }
+    };
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -40,6 +50,25 @@ public class VoiceControlPlugin extends Plugin {
                 ContextCompat.RECEIVER_NOT_EXPORTED
         );
         registered = true;
+        ContextCompat.registerReceiver(getContext(), wakeReceiver, new IntentFilter(WakeWordService.ACTION_EVENT), ContextCompat.RECEIVER_NOT_EXPORTED);
+        wakeReceiverRegistered = true;
+    }
+
+    @PluginMethod
+    public void startWakeWord(PluginCall call) {
+        try {
+            ContextCompat.startForegroundService(getContext(), new Intent(getContext(), WakeWordService.class).setAction(WakeWordService.ACTION_START));
+            call.resolve();
+        } catch (RuntimeException error) {
+            Log.e("MusicJPWakeWord", "Could not start wake-word service", error);
+            call.reject("Could not start wake-word detection: " + error.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void stopWakeWord(PluginCall call) {
+        getContext().startService(new Intent(getContext(), WakeWordService.class).setAction(WakeWordService.ACTION_STOP));
+        call.resolve();
     }
 
     @PluginMethod
@@ -70,6 +99,10 @@ public class VoiceControlPlugin extends Plugin {
         if (registered) {
             try { getContext().unregisterReceiver(receiver); } catch (RuntimeException ignored) {}
             registered = false;
+        }
+        if (wakeReceiverRegistered) {
+            try { getContext().unregisterReceiver(wakeReceiver); } catch (RuntimeException ignored) {}
+            wakeReceiverRegistered = false;
         }
         super.handleOnDestroy();
     }
