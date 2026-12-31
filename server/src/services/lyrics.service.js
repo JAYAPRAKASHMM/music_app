@@ -23,14 +23,13 @@ function normalize(value) {
 function titleCandidates(value) {
   const original = String(value || '').trim();
   const cleaned = original
-    .replace(/\\s*[-|]\\s*(official\\s*)?(music\\s*)?(video|audio|lyrics?).*$/i, '')
-    .replace(/\\s*\\((official\\s*)?(music\\s*)?(video|audio|lyrics?).*$/i, '')
-    .replace(/\\s*\\[[^\\]]*(official|video|audio|lyrics?)[^\\]]*\\]/ig, '')
-    .replace(/\\s*-\\s*4k\\b.*$/i, '').trim();
-  // YouTube metadata frequently formats titles as "Song - Artist" or
-  // "Song | Artist". Search the song-title portion as a separate candidate.
-  const split = cleaned.split(/\\s+(?:-|–|—|\\|)\\s+/).map(part => part.trim()).filter(Boolean);
-  return [...new Set([original, cleaned, ...split].filter(Boolean))];
+    .replace(/\s*[-|]\s*(official\s*)?(music\s*)?(video|audio|lyrics?).*$/i, '')
+    .replace(/\s*\((official\s*)?(music\s*)?(video|audio|lyrics?).*$/i, '')
+    .replace(/\s*\[[^\]]*(official|video|audio|lyrics?)[^\]]*\]/ig, '')
+    .replace(/\s*-\s*4k\b.*$/i, '').trim();
+  // YouTube titles commonly use "Song - Artist"; keep the song-side variant.
+  const firstPart = cleaned.split(/\s+(?:-|–|—|\|)\s+/)[0]?.trim();
+  return [...new Set([original, cleaned, firstPart].filter(Boolean))];
 }
 
 function scoreTrack(candidate, title, artist, duration) {
