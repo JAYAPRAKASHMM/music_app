@@ -74,7 +74,7 @@ public class VoiceControlService extends Service {
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
                 emit("error", "", "No speech recognition provider is available", -1);
-                scheduleRecognition(15000);
+                stopSession();
                 return;
             }
             if (recognizer == null) {
@@ -104,7 +104,7 @@ public class VoiceControlService extends Service {
             listening = false;
             Log.e(TAG, "Recognition start failed", error);
             emit("error", "", "Voice recognition could not start", -2);
-            scheduleRecognition(1000);
+            stopSession();
         }
     }
 
