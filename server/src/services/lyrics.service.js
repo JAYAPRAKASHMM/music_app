@@ -99,9 +99,9 @@ function hasReadableLyrics(record) {
   if (record?.instrumental || record?.instrumental_flag) return true;
   const plain = String(record?.plainLyrics || record?.lyrics_body || '').trim();
   const synced = String(record?.syncedLyrics || record?.synced_lyrics || '')
-    .replace(/\\r/g, '')
-    .replace(/\\[\\d{1,2}:\\d{2}(?:[.:]\\d{1,3})?\\]/g, '')
-    .replace(/\\[[^\\]]+\\]/g, '')
+    .replace(/\r/g, '')
+    .replace(/\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/g, '')
+    .replace(/\[[^\]]+\]/g, '')
     .trim();
   return Boolean(plain || synced);
 }
