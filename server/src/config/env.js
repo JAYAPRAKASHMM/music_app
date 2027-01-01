@@ -3,7 +3,6 @@ const path = require('path');
 
 const ROOT_DIR = path.resolve(__dirname, '..', '..', '..');
 const CLIENT_DIR = path.join(ROOT_DIR, 'client');
-const SERVER_DIR = path.join(ROOT_DIR, 'server');
 
 const env = {
   host: process.env.HOST || null,
@@ -14,7 +13,6 @@ const env = {
   searchCacheMaxEntries: Number(process.env.SEARCH_CACHE_MAX_ENTRIES || 100),
   maxConcurrentStreams: Number(process.env.MAX_CONCURRENT_STREAMS || 2),
   clientDir: CLIENT_DIR,
-  serverDir: SERVER_DIR,
   nodeEnv: process.env.NODE_ENV || 'development',
   musixmatchApiKey: process.env.MUSIXMATCH_API_KEY || '',
 };

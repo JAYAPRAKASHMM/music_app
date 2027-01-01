@@ -19,7 +19,7 @@ Install repository dependencies from the project root:
 npm ci
 ```
 
-For backend search, create `server/.env`:
+For backend search, create the project-root `.env` file:
 
 ```env
 YOUTUBE_DATA_API_KEY=your_key
@@ -31,10 +31,9 @@ Do not commit real API keys, signing credentials, or machine-specific SDK paths.
 
 ## Build the Android debug APK
 
-From the repository root:
+After installing dependencies, sync Capacitor from the repository root:
 
 ```sh
-npm ci
 npx cap sync android
 ```
 

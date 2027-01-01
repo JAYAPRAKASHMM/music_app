@@ -1,5 +1,5 @@
-const { youtube } = require('../config/youtube');
 const { env } = require('../config/env');
+const { youtube } = require('../config/youtube');
 const { parseIso8601DurationToSeconds } = require('../utils/youtube-duration');
 const { TimedLruCache } = require('../utils/timed-lru-cache');
 

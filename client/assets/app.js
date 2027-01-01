@@ -289,7 +289,6 @@ function renderResults(items) {
       <span class="result-play-btn"><i data-lucide="play"></i></span>
     `;
     btn.addEventListener('click', async () => {
-      state.queue = items;
       await selectVideo(item);
       startPlayback();
     });

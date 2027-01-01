@@ -1,73 +1,78 @@
 # MusicJP
 
-MusicJP is a Capacitor 8 Android music player with a vanilla JavaScript interface and an Express backend. It supports online YouTube search and playback, local downloaded audio, voice commands, and lyrics with synchronized line tracking when timestamped lyrics are available.
+MusicJP is a hybrid music player built with a Capacitor 8 Android app, a vanilla HTML/CSS/JavaScript client, and an Express backend.
 
-## Architecture
+## Features and runtime paths
 
-- `client/` contains the player UI, search and queue behavior, local downloads interface, voice command handling, and lyrics display.
-- `server/` contains Express search, stream, resolve, download, and lyrics routes/services. Keep `YOUTUBE_DATA_API_KEY` and the optional `MUSIXMATCH_API_KEY` in the server's local `.env`; never put provider secrets in client code or Android assets.
-- `android/` contains the Capacitor app and Java plugins for native media, downloads, playback/session integration, and voice control.
-- `docs/musicjp-wake-word.md` describes the current offline wake-word and speech-recognition implementation.
+- Search: Android queries YouTube Data API v3 from the client; web search uses the Express API.
+- Android playback: NewPipeExtractor resolves a direct audio URL, then the WebView audio element plays it.
+- Web playback: Express streams audio through yt-dlp and FFmpeg.
+- Downloads: Android uses DownloadManager; web downloads use the backend streaming route.
+- Local library: the Android plugin scans the public Downloads directory and returns supported audio files and optional embedded artwork.
+- Lyrics: LRCLIB is primary. The web backend can use Musixmatch as an optional secondary provider. Android queries LRCLIB directly because the Capacitor WebView does not use the Express origin.
+- Hands-free voice: Sherpa-ONNX performs local wake-word spotting; Vosk recognizes the follow-up command.
 
-## Lyrics
+See [ARCHITECTURE_HOTPATH.md](ARCHITECTURE_HOTPATH.md) for the current component boundaries, request flows, and design constraints.
 
-LRCLIB is the primary lyrics source. Musixmatch is an optional secondary provider when `MUSIXMATCH_API_KEY` is configured on the server and the API plan permits access.
+## Requirements
 
-- Timestamped LRC results synchronize to audio playback and seek position.
-- Plain-text results display without synchronized highlighting.
-- Matching uses title, artist, and duration signals to reduce incorrect-version matches.
-- Catalogue misses are distinguished from provider/network failures.
-- Automatic audio transcription is not enabled by default.
-
-Lyrics availability and synchronized timing depend on provider catalogue coverage and the particular recording.
-
-## Hands-free wake word
-
-Android uses Sherpa-ONNX keyword spotting for local “MUSIC JP” wake-word detection and Vosk for the follow-up command. The model archives are downloaded on first activation and stored in app-private storage. No Picovoice AccessKey or .ppn file is required by this implementation.
-
-Hands-free mode is controlled by the settings toggle and requires microphone permission. Android shows a persistent foreground-service notification while it is active. Background behavior remains subject to Android and device-vendor restrictions.
-
-See [docs/musicjp-wake-word.md](docs/musicjp-wake-word.md) for model setup, lifecycle, and limitations.
+- Node.js 22 and npm for the root project and Capacitor 8 tooling.
+- JDK 21 and Android SDK for Android builds.
+- Android Studio is optional; command-line SDK tools and ADB are sufficient.
 
 ## Setup
 
-Install Node.js 22 and JDK 21 for the Capacitor 8 Android toolchain.
-
-For backend search, create `server/.env`:
-
-```env
-YOUTUBE_DATA_API_KEY=your_key
-# Optional; availability depends on your Musixmatch API plan.
-MUSIXMATCH_API_KEY=
-```
-
-Install dependencies and start the backend/web app from the repository root:
+Install root dependencies and the Express backend dependencies:
 
 ```sh
 npm ci
+npm run install:server
+```
+
+The backend loads the project-root `.env` file (not `server/.env`). Example:
+
+```env
+YOUTUBE_DATA_API_KEY=your_key
+# Optional; access depends on the Musixmatch API plan.
+MUSIXMATCH_API_KEY=
+```
+
+The Android client also needs a YouTube Data API key for its direct native search path. The client configuration is browser-readable; treat that key as public and restrict it by the APIs and usage limits supported by your Google Cloud project. Do not place private credentials in client assets.
+
+Start the web app and backend:
+
+```sh
 npm run dev
 ```
 
-Build Android:
+## Android build and install
+
+From the repository root:
 
 ```sh
 npx cap sync android
 cd android
 ./gradlew testDebugUnitTest lintDebug assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-On Windows, use `gradlew.bat` instead of `./gradlew`.
+On Windows, use `gradlew.bat` and the Windows path separator as appropriate. The debug APK is a development build, not a Play Store release.
 
-The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. Install it on a USB-debugging-enabled device with:
+For full device setup and troubleshooting, see [ANDROID_LOCAL_BUILD_SETUP.md](ANDROID_LOCAL_BUILD_SETUP.md).
+
+## Tests
+
+Run the repository test suite:
 
 ```sh
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+npm test
 ```
 
-Do not commit API keys, signing secrets, or machine-specific Android SDK paths.
+The GitHub Actions workflow additionally runs JavaScript syntax checks, Android unit tests, lint, and a debug APK build. A passing CI build does not replace physical-device checks for audio, downloads, microphone permission, wake-word detection, and background behavior.
 
-## Checks
+## Configuration and safety
 
-Run the JavaScript test suite with `npm test`. The Android CI workflow also runs Gradle unit tests, lint, and a debug APK build. Hardware testing is required for device-specific playback, downloads, microphone permissions, wake-word detection, speech recognition, and lock-screen/media-session behavior.
-
-See [ANDROID_LOCAL_BUILD_SETUP.md](ANDROID_LOCAL_BUILD_SETUP.md) for detailed build and installation instructions.
+- Keep server-side keys in the project-root `.env` file; it is ignored by Git.
+- Never commit signing credentials or private model files.
+- The Android wake-word models are downloaded on first activation and stored in app-private storage. See [docs/musicjp-wake-word.md](docs/musicjp-wake-word.md).
+- The backend accepts supported YouTube URLs for stream and download endpoints; do not expose an unrestricted media proxy.
