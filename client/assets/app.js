@@ -292,26 +292,6 @@ function renderResults(items) {
     elements.results.appendChild(btn);
   });
 
-  const voiceListenerStatus = document.getElementById('voice-listener-status');
-  const voiceListenerLabel = document.getElementById('voice-listener-label');
-
-  function setListenerStatus(active) {
-    nativeVoiceActive = active;
-    voiceListenerStatus?.classList.toggle('active', active);
-    if (voiceListenerLabel) voiceListenerLabel.textContent = active ? 'Listener on' : 'Listener off';
-    voiceControlBtn?.classList.toggle('listening', active);
-  }
-
-  voiceListenerStatus?.addEventListener('click', () => {
-    if (nativeVoiceActive) {
-      window.Capacitor?.Plugins?.VoiceControlPlugin?.stopWakeWord?.();
-      setListenerStatus(false);
-    } else {
-      showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
-      startVoiceRecognition();
-    }
-  });
-
   refreshIcons();
 }
 
