@@ -7,7 +7,7 @@ MusicJP is a Capacitor 8 Android music player with a vanilla JavaScript interfac
 - `client/` contains the player UI, search and queue behavior, local downloads interface, voice command handling, and lyrics display.
 - `server/` contains Express search, stream, resolve, download, and lyrics routes/services. Keep `YOUTUBE_DATA_API_KEY` and the optional `MUSIXMATCH_API_KEY` in the server's local `.env`; never put provider secrets in client code or Android assets.
 - `android/` contains the Capacitor app and Java plugins for native media, downloads, playback/session integration, and voice control.
-- `docs/musicjp-wake-word.md` documents the hands-free wake-word setup, required private assets, and current platform limitations.
+- `docs/musicjp-wake-word.md` describes the current offline wake-word and speech-recognition implementation.
 
 ## Lyrics
 
@@ -23,11 +23,11 @@ Lyrics availability and synchronized timing depend on provider catalogue coverag
 
 ## Hands-free wake word
 
-The Android wake-word implementation uses Picovoice Porcupine for local detection of the configured “MusicJP” keyword. Speech recognition is started after wake detection to capture a command; it is not used as the continuous wake-word detector.
+Android uses Sherpa-ONNX keyword spotting for local “MUSIC JP” wake-word detection and Vosk for the follow-up command. The model archives are downloaded on first activation and stored in app-private storage. No Picovoice AccessKey or .ppn file is required by this implementation.
 
-Hands-free mode is user-enabled and requires microphone permission. A private Picovoice keyword model and access key are required for actual detection. The app may compile without those private inputs, but detection reports a setup error until they are supplied. Screen-off/background behavior remains subject to Android foreground-service and OEM battery restrictions and must be verified on target devices.
+Hands-free mode is controlled by the settings toggle and requires microphone permission. Android shows a persistent foreground-service notification while it is active. Background behavior remains subject to Android and device-vendor restrictions.
 
-See [docs/musicjp-wake-word.md](docs/musicjp-wake-word.md) for setup requirements and limitations.
+See [docs/musicjp-wake-word.md](docs/musicjp-wake-word.md) for model setup, lifecycle, and limitations.
 
 ## Setup
 
@@ -64,16 +64,10 @@ The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Do not commit API keys, signing secrets, generated private keyword models, or machine-specific Android SDK paths.
+Do not commit API keys, signing secrets, or machine-specific Android SDK paths.
 
 ## Checks
 
-Run the JavaScript test suite with:
-
-```sh
-npm test
-```
-
-The Android CI workflow also runs Gradle unit tests, lint, and a debug APK build. Hardware testing is required for device-specific playback, downloads, microphone permissions, wake-word detection, speech recognition, and lock-screen/media-session behavior.
+Run the JavaScript test suite with `npm test`. The Android CI workflow also runs Gradle unit tests, lint, and a debug APK build. Hardware testing is required for device-specific playback, downloads, microphone permissions, wake-word detection, speech recognition, and lock-screen/media-session behavior.
 
 See [ANDROID_LOCAL_BUILD_SETUP.md](ANDROID_LOCAL_BUILD_SETUP.md) for detailed build and installation instructions.

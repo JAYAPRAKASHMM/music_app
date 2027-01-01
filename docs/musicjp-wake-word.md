@@ -1,24 +1,29 @@
 # MusicJP hands-free wake word
 
-## Implementation
+## Implementation in this branch
 
-The Android wake-word detector uses Picovoice Porcupine 4.0.2. Wake-word detection runs locally in a microphone foreground service; Android SpeechRecognizer is started only after the wake phrase is detected and handles one command before stopping.
+The Android voice service uses Sherpa-ONNX keyword spotting (KWS) for continuous local wake-word detection and Vosk for the follow-up speech command. The KWS engine uses the Sherpa-ONNX Zipformer GigaSpeech keyword-spotting model; Vosk uses the small Indian-English model for command recognition.
 
-The microphone is opt-in and disabled by default. The foreground notification is persistent while hands-free mode is active. The wake service does not use SpeechRecognizer for continuous listening, avoiding repeated recognition-session start/stop feedback tones.
+Both model archives are downloaded by the Android service on first use, stored in app-private storage, and reused on later starts. The KWS archive is extracted with path checks. The Vosk archive is checked against the SHA-256 value in VoiceControlService.java before extraction. No Picovoice account, AccessKey, or .ppn model is used by this implementation.
 
-## Required private setup
+## User controls and lifecycle
 
-1. Create a Picovoice Console account and generate an Android keyword model for the exact phrase `MusicJP`.
-2. Add the generated `.ppn` file to `android/app/src/main/assets/musicjp_android.ppn`.
-3. Supply the Picovoice AccessKey through the Gradle property `PICOVOICE_ACCESS_KEY` or environment variable `PICOVOICE_ACCESS_KEY`. Do not commit the key.
-4. For GitHub Actions, add repository secret `PICOVOICE_ACCESS_KEY` and expose it to the Gradle build step as an environment variable.
+- Hands-free listening is controlled by the MusicJP settings toggle.
+- Microphone permission is required.
+- Android runs a microphone foreground service while hands-free mode is active and displays a persistent notification with a Turn off action.
+- Sherpa-ONNX listens for the configured MUSIC JP keyword locally.
+- After detection, KWS capture is released and Vosk listens for one command. When a command is received or the command window expires, the service resumes KWS listening.
+- The user can disable hands-free listening from the app toggle or the foreground notification.
 
-The SDK and service compile without the key/model, but wake-word detection intentionally reports a setup error until both are supplied.
+## Network and storage requirements
 
-## Lifecycle and limitations
+The first activation needs network access to download the KWS and Vosk model archives. The service stores extracted models in app-private storage. Subsequent activations reuse the installed models unless app data is cleared or the files are removed.
 
-- User explicitly enables hands-free mode in Settings.
-- Android starts a microphone foreground service while the app is visible and permission is granted.
-- Porcupine detects `MusicJP` locally; after detection the wake service stops and one SpeechRecognizer session captures the command.
-- Screen-off/background operation is subject to Android foreground-service and OEM battery restrictions. It must be verified on target devices; it is not promised by the current scaffold.
-- The app does not automatically restart a failed speech-recognition session. The wake-word engine remains the only continuous listener.
+The model URLs, identifiers, and Vosk SHA-256 verification value are defined in VoiceControlService.java. If upstream assets move or change, update and verify the implementation and documentation together.
+
+## Platform limitations
+
+- Screen-off/background operation is subject to Android foreground-service rules and OEM battery restrictions; validate on the target device.
+- Speech recognition uses the small Indian-English Vosk model. Recognition quality and language behavior depend on that model.
+- Wake detection uses Sherpa-ONNX, not Picovoice.
+- CI compilation does not verify microphone behavior or wake-word accuracy on physical hardware.
