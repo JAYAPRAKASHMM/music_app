@@ -19,10 +19,10 @@ Dependency direction is intentionally simple: routes call services and utilities
 ### Web
 
 - Express serves `client/` as static content and mounts the API routes.
-- Search: `GET /api/search` -> YouTube Data API search and video details -> normalized results.
+- Search: `GET /api/search` validates the query, applies the music-oriented query suffix and duration threshold, then calls the YouTube Data API service for search and video details.
 - Playback: `GET /api/stream` -> validated YouTube URL and quality -> stream-capacity slot -> yt-dlp stdout -> FFmpeg stdin -> MP3 response.
 - Download: `GET /api/download` uses the same streaming pipeline and adds an attachment filename.
-- Metadata: `GET /api/resolve` uses YouTube oEmbed.
+- Metadata: `GET /api/resolve` currently performs a small YouTube oEmbed lookup in the route; this is a deliberate lightweight exception to the route/service split until provider-specific orchestration or independent tests justify extraction.
 - Lyrics: `GET /api/lyrics` -> LRCLIB first -> optional Musixmatch fallback. `GET /api/lyrics/providers` reports provider configuration.
 
 ### Android
