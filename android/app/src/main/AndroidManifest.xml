@@ -44,11 +44,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
-        <service
-            android:name=".voice.WakeWordService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
+
         <service
             android:name=".voice.VoiceControlService"
             android:enabled="true"

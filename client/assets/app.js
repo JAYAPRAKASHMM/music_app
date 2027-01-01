@@ -860,7 +860,7 @@ document.getElementById('save-settings-btn')?.addEventListener('click', async ()
   if (listenerEnabled) {
     window.Capacitor?.Plugins?.VoiceControlPlugin?.startWakeWord?.().catch(() => {});
   } else {
-    window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
+    window.Capacitor?.Plugins?.VoiceControlPlugin?.stopWakeWord?.();
   }
 
   if (minD > 0) AppConfig.minDuration = minD;
@@ -1519,14 +1519,11 @@ nativeVoicePlugin?.addListener?.('wakeWordEvent', ({ event, message }) => {
     setListenerStatus(true);
     showVoiceProgress('MusicJP hands-free', 'Say “MusicJP” to activate voice commands.');
   } else if (event === 'detected') {
-    setListenerStatus(false);
+    setListenerStatus(true);
     wakeWordCommandPending = true;
     showVoiceProgress('MusicJP activated', 'Listening for your command now.');
     musicWasPlayingBeforeVoice = !elements.audio.paused && !elements.audio.ended;
-    nativeVoicePlugin.startSession?.().catch((error) => {
-      wakeWordCommandPending = false;
-      showVoiceProgress('Voice unavailable', error?.message || 'Could not start command recognition.');
-    });
+
   } else if (event === 'error') {
     setListenerStatus(false);
     AppConfig.voiceListenerEnabled = false;
