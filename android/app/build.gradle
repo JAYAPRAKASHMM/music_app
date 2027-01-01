@@ -42,6 +42,8 @@ dependencies {
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation 'com.github.TeamNewPipe:NewPipeExtractor:v0.26.5'
     implementation 'com.alphacephei:vosk-android:0.3.75'
+    implementation 'com.github.k2-fsa:sherpa-onnx:v2.0.4'
+    implementation 'org.apache.commons:commons-compress:1.27.1'
 }
 
 apply from: 'capacitor.build.gradle'
