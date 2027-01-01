@@ -855,7 +855,7 @@ document.getElementById('save-settings-btn')?.addEventListener('click', async ()
   const tL = parseInt(document.getElementById('config-trending-limit').value, 10);
   const rawUrl = document.getElementById('config-default-url').value.trim();
   const apiKey = document.getElementById('config-api-key').value.trim();
-  const listenerEnabled = document.getElementById('config-voice-listener')?.checked ?? true;
+  const listenerEnabled = document.getElementById('config-voice-listener')?.checked ?? false;
   AppConfig.voiceListenerEnabled = listenerEnabled;
   if (listenerEnabled) {
     window.Capacitor?.Plugins?.VoiceControlPlugin?.startWakeWord?.().catch(() => {});

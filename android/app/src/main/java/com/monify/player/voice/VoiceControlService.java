@@ -38,7 +38,7 @@ public class VoiceControlService extends Service implements RecognitionListener 
     public static final String ACTION_EVENT = "com.monify.player.voice.EVENT";
     public static final String ACTION_WAKE_EVENT = "com.monify.player.wake.EVENT";
     private static final String TAG = "MusicJPVosk";
-    private static final String CHANNEL_ID = "music_voice_control";
+    private static final String CHANNEL_ID = "music_voice_control_quiet_v2";
     private static final int NOTIFICATION_ID = 6107;
     private static final String MODEL_NAME = "vosk-model-small-en-in-0.4";
     private static final String MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip";
@@ -259,9 +259,11 @@ public class VoiceControlService extends Service implements RecognitionListener 
     private void startVoiceForeground() {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = getSystemService(NotificationManager.class);
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Voice control", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Voice control (silent)", NotificationManager.IMPORTANCE_MIN);
             channel.setSound(null, null);
             channel.enableVibration(false);
+            channel.setShowBadge(false);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
             manager.createNotificationChannel(channel);
         }
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
