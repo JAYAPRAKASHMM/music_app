@@ -2,47 +2,41 @@ name: Build Android APK
 
 on:
   push:
-    branches: 
+    branches:
+      - main
       - mobile_app
       - feature/downloads
       - feature/musicjp-swipeable-lyrics
       - feature/musicjp-wake-word
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 
-# This environment variable opts GitHub actions into Node 24 runtime
-# to address the warning about Node 20 deprecation.
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      # Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
-        # NOTE:
-        # GitHub warned that some actions still run on Node20 internally.
-        # We opted into Node24 above using FORCE_JAVASCRIPT_ACTIONS_TO_NODE24.
 
-      # Setup Node (Capacitor requires Node >=22)
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
-      # Setup Java (Capacitor Android requires Java 21)
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      # Install project dependencies
-      - name: Install dependencies
-        run: |
-          npm install
-          npm install @capacitor/core @capacitor/cli
+      - name: Install project dependencies
+        run: npm ci
 
       - name: Check JavaScript syntax
         run: |
@@ -59,21 +53,33 @@ jobs:
       - name: Run JavaScript tests
         run: npm test
 
-      # Sync Capacitor project
-      - name: Sync Capacitor
-        run: npx cap sync
+      - name: Sync Capacitor project
+        run: npx cap sync android
 
-      # Build DEBUG APK
-      # Debug builds are automatically signed so they install on phones.
-      - name: Build Android APK
+      - name: Run Android tests, lint and build APK
+        env:
+          PICOVOICE_ACCESS_KEY: ${{ secrets.PICOVOICE_ACCESS_KEY }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
 
-      # Upload the generated APK
-      - name: Upload APK artifact
+      - name: Verify APK and print package metadata
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "$SDK_ROOT"
+          AAPT=$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -n "$AAPT" && test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT" dump badging "$APK" | head -n 1
+
+      - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: monify-apk
-          path: android/app/build/outputs/apk/debug/
+          name: musicjp-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

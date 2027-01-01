@@ -1,111 +1,79 @@
-# Monify
+# MusicJP
 
-Monify is a local music-streaming app that takes a YouTube or YouTube Music URL, extracts the best available audio with `yt-dlp`, transcodes it to MP3 with `ffmpeg`, and streams it directly to the browser without writing media files to disk. It also features a robust offline playback engine via Android Capacitor to play embedded high-resolution local `.mp3` and `.m4a` files.
+MusicJP is a Capacitor 8 Android music player with a vanilla JavaScript interface and an Express backend. It supports online YouTube search and playback, local downloaded audio, voice commands, and lyrics with synchronized line tracking when timestamped lyrics are available.
 
-## Project Structure
+## Architecture
 
-```text
-MusicPlayer/
-|- client/
-|  |- assets/
-|  |  |- app.js
-|  |  |- config.js
-|  |  |- disk.svg
-|  |  |- logo.svg
-|  |  `- styles.css
-|  `- index.html
-|- context/
-|- server/
-|  |- src/
-|  |  |- config/
-|  |  |- routes/
-|  |  |- services/
-|  |  |- utils/
-|  |  |- app.js
-|  |  `- index.js
-|  |- package.json
-|  `- package-lock.json
-|- .env.example
-|- ARCHITECTURE_HOTPATH.md
-|- package.json
-`- README.md
+- `client/` contains the player UI, search and queue behavior, local downloads interface, voice command handling, and lyrics display.
+- `server/` contains Express search, stream, resolve, download, and lyrics routes/services. Keep `YOUTUBE_DATA_API_KEY` and the optional `MUSIXMATCH_API_KEY` in the server's local `.env`; never put provider secrets in client code or Android assets.
+- `android/` contains the Capacitor app and Java plugins for native media, downloads, playback/session integration, and voice control.
+- `docs/musicjp-wake-word.md` documents the hands-free wake-word setup, required private assets, and current platform limitations.
+
+## Lyrics
+
+LRCLIB is the primary lyrics source. Musixmatch is an optional secondary provider when `MUSIXMATCH_API_KEY` is configured on the server and the API plan permits access.
+
+- Timestamped LRC results synchronize to audio playback and seek position.
+- Plain-text results display without synchronized highlighting.
+- Matching uses title, artist, and duration signals to reduce incorrect-version matches.
+- Catalogue misses are distinguished from provider/network failures.
+- Automatic audio transcription is not enabled by default.
+
+Lyrics availability and synchronized timing depend on provider catalogue coverage and the particular recording.
+
+## Hands-free wake word
+
+The Android wake-word implementation uses Picovoice Porcupine for local detection of the configured “MusicJP” keyword. Speech recognition is started after wake detection to capture a command; it is not used as the continuous wake-word detector.
+
+Hands-free mode is user-enabled and requires microphone permission. A private Picovoice keyword model and access key are required for actual detection. The app may compile without those private inputs, but detection reports a setup error until they are supplied. Screen-off/background behavior remains subject to Android foreground-service and OEM battery restrictions and must be verified on target devices.
+
+See [docs/musicjp-wake-word.md](docs/musicjp-wake-word.md) for setup requirements and limitations.
+
+## Setup
+
+Install Node.js 22 and JDK 21 for the Capacitor 8 Android toolchain.
+
+For backend search, create `server/.env`:
+
+```env
+YOUTUBE_DATA_API_KEY=your_key
+# Optional; availability depends on your Musixmatch API plan.
+MUSIXMATCH_API_KEY=
 ```
 
-## Install
+Install dependencies and start the backend/web app from the repository root:
 
-From the repository root:
-
-```bash
-npm run install:server
-```
-
-## Environment Setup
-
-Create a local `.env` file from `.env.example` and set your real YouTube Data API key:
-
-```bash
-cp .env.example .env
-```
-
-Windows PowerShell alternative:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Required value:
-
-- `YOUTUBE_DATA_API_KEY`
-
-The app still supports the legacy `api.apikey` file, but `.env` is the preferred setup.
-
-## Run
-
-```bash
+```sh
+npm ci
 npm run dev
 ```
 
-Then open the URL shown in the terminal. If port `3001` is already in use, the server automatically starts on the next available port.
+Build Android:
 
-## API Endpoints
+```sh
+npx cap sync android
+cd android
+./gradlew testDebugUnitTest lintDebug assembleDebug
+```
 
-- `GET /api/health`
-- `GET /api/lyrics?title=<song>&artist=<artist>&durationSeconds=<seconds>`
-- `GET /api/lyrics/providers`
-- `GET /api/search?q=<query>`
-- `GET /api/resolve?url=<youtube-url>`
-- `GET /api/stream?url=<youtube-url>&quality=<bitrate>`
-- `GET /api/download?url=<youtube-url>&quality=<bitrate>&title=<song-title>`
+On Windows, use `gradlew.bat` instead of `./gradlew`.
 
-Supported quality values:
+The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. Install it on a USB-debugging-enabled device with:
 
-- `64k`
-- `96k`
-- `128k`
-- `192k`
-- `256k`
-- `320k`
+```sh
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
 
-## Notes
+Do not commit API keys, signing secrets, generated private keyword models, or machine-specific Android SDK paths.
 
-- Media is streamed through memory pipes; songs are not stored as files by the app.
-- Search results are cached server-side, and the UI preloads a small Tamil trending set for quick discovery.
-- **Offline Mode:** The Android version leverages native Capacitor plugins to scan, extract ID3 format album art, and locally stream native `.mp3` and `.m4a` files directly from the device's Downloads folder without any network API dependencies.
-- If playback fails, check the server terminal first because most failures come from invalid URLs, unavailable videos, missing API keys, or `yt-dlp` extraction issues.
+## Checks
 
+Run the JavaScript test suite with:
 
-## Lyrics providers
+```sh
+npm test
+```
 
-MusicJP resolves lyrics on the Express backend through a provider manager:
+The Android CI workflow also runs Gradle unit tests, lint, and a debug APK build. Hardware testing is required for device-specific playback, downloads, microphone permissions, wake-word detection, speech recognition, and lock-screen/media-session behavior.
 
-1. LRCLIB is the primary source for synced or plain lyrics.
-2. Musixmatch is queried only when \`MUSIXMATCH_API_KEY\` is configured on the server. Keep this key private; never place it in client code or Android assets. Access to full lyrics depends on the Musixmatch developer plan and applicable display terms.
-3. Audio transcription is not enabled by default. It requires an audio source that MusicJP is authorized to process, plus an enabled transcription service. MusicJP will not extract or upload third-party streaming audio for transcription automatically.
-
-Set the optional server environment variable:
-
-\`\`\`env
-MUSIXMATCH_API_KEY=
-\`\`\`
-
-The lyrics API returns provider provenance and separates a genuine catalogue miss from provider/network failures. Results are cached in server memory for six hours. LRCLIB requests identify MusicJP and follow provider response status codes; avoid repeated retries when rate-limited.
+See [ANDROID_LOCAL_BUILD_SETUP.md](ANDROID_LOCAL_BUILD_SETUP.md) for detailed build and installation instructions.

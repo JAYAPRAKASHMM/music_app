@@ -1,176 +1,125 @@
-# MusicJP Android Local Build and Installation
+# MusicJP Android Build and Installation
 
-## Purpose
+This guide describes a portable Android debug build for the current repository. It avoids machine-specific worktree paths and can be used on Windows, macOS, or Linux.
 
-This document describes how the local Windows build environment and Android APK installation are configured for MusicJP.
+## Requirements
 
-## Source and worktree
+- Node.js 22 and npm
+- JDK 21
+- Android SDK with the platform/build-tools required by the Gradle project
+- Android SDK Platform Tools (ADB) for USB installation
 
-The primary voice and playback recovery work uses an isolated Git worktree:
+Android Studio is optional; a command-line Android SDK is sufficient.
 
-- Repository: `C:\Users\jayap\OneDrive\Documents\github\music_app`
-- Recovery worktree: `C:\Users\jayap\OneDrive\Documents\github\music_app_known_good`
-- Branch: `feature/musicjp-known-good`
-- Known-good playback base: commit `cd4b445`
+## Configure the environment
 
-The worktree is used to isolate experimental voice and playback changes from the main repository checkout.
+Install the repository dependencies from the project root:
 
-## Required local tools
-
-### Java
-
-Temurin JDK 21 is installed at:
-
-`C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot`
-
-The project uses Gradle Java compatibility and JDK 21 successfully for local builds.
-
-### Android SDK
-
-The lightweight command-line SDK is installed at:
-
-`C:\Android\Sdk`
-
-Required packages:
-
-- Android SDK Platform 36
-- Android SDK Build Tools 36.0.0
-- Android SDK Platform Tools 37.0.3
-
-The worktree uses `android/local.properties`:
-
-```properties
-sdk.dir=C:\\Android\\Sdk
+```sh
+npm ci
 ```
 
-No Android Studio or Android emulator is required.
+For backend search, create `server/.env`:
 
-### Node and Capacitor
-
-Node.js is installed with npm. The project dependencies are restored with:
-
-```powershell
-npm.cmd ci
+```env
+YOUTUBE_DATA_API_KEY=your_key
+# Optional; availability depends on your Musixmatch API plan.
+MUSIXMATCH_API_KEY=
 ```
 
-Capacitor assets are synchronized with:
+Do not commit real API keys, signing credentials, private keyword models, or machine-specific SDK paths.
 
-```powershell
-node_modules\.bin\capacitor.cmd sync android
+### Optional wake-word setup
+
+The wake-word implementation requires a Picovoice Console Android keyword model for the exact phrase “MusicJP” and a Picovoice AccessKey.
+
+- Place the generated model at `android/app/src/main/assets/musicjp_android.ppn`.
+- Supply `PICOVOICE_ACCESS_KEY` as a Gradle property or environment variable.
+- For GitHub Actions, add the access key as the repository secret `PICOVOICE_ACCESS_KEY`.
+
+See [docs/musicjp-wake-word.md](docs/musicjp-wake-word.md) for the implementation boundary and limitations. Do not commit the private model or access key. Without both, the app can compile but wake-word detection cannot initialize.
+
+## Build the Android debug APK
+
+From the repository root:
+
+```sh
+npm ci
+npx cap sync android
 ```
 
-## Building the APK
+Then build and run Android checks.
 
-Run from the recovery worktree:
+**Windows PowerShell**
 
 ```powershell
-Set-Location C:\Users\jayap\OneDrive\Documents\github\music_app_known_good
-npm.cmd ci
-node_modules\.bin\capacitor.cmd sync android
 Set-Location android
-.\gradlew.bat assembleDebug
+.\gradlew.bat testDebugUnitTest lintDebug assembleDebug --stacktrace
 ```
 
-The debug APK is generated at:
+**macOS / Linux**
 
-`C:\Users\jayap\OneDrive\Documents\github\music_app_known_good\android\app\build\outputs\apk\debug\app-debug.apk`
-
-Package details:
-
-- Application ID: `com.monify.player`
-- App label: `MusicJP`
-- Build type: debug
-- Android compile/target SDK: 36
-- Minimum SDK: 24
-
-## Phone connection
-
-The OnePlus is connected through USB with Android USB debugging enabled.
-
-ADB is at:
-
-`C:\Users\jayap\AppData\Local\Microsoft\WinGet\Packages\Google.PlatformTools_Microsoft.Winget.Source_8wekyb3d8bbwe\platform-tools\adb.exe`
-
-Check connection:
-
-```powershell
-& $adb devices -l
+```sh
+cd android
+chmod +x gradlew
+./gradlew testDebugUnitTest lintDebug assembleDebug --stacktrace
 ```
 
-The OnePlus device should show `device`, not `unauthorized` or `offline`.
+The installable debug APK is generated at:
 
-## Installing the APK
-
-First uninstall the current package:
-
-```powershell
-& $adb uninstall com.monify.player
+```text
+android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-OnePlus Play Protect/package verification may reject an ADB debug install. For a clean local test, temporarily disable:
+This is a development/debug artifact, not a Play Store release build.
 
-```powershell
-& $adb shell settings put global package_verifier_enable 0
-& $adb shell settings put secure package_verifier_enable 0
-& $adb shell settings put global verifier_verify_adb_installs 0
+## Install on an Android device
+
+1. Enable Developer options and USB debugging.
+2. Connect the phone by USB and accept its debugging authorization prompt.
+3. Confirm ADB sees the device:
+
+```sh
+adb devices -l
 ```
 
-Install the APK:
+The state should be `device`, not `unauthorized` or `offline`.
 
-```powershell
-$apk = "C:\Users\jayap\OneDrive\Documents\github\music_app_known_good\android\app\build\outputs\apk\debug\app-debug.apk"
-& $adb install -r $apk
+Install or update the app:
+
+```sh
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Restore package verification immediately:
+Launch MusicJP:
 
-```powershell
-& $adb shell settings put global package_verifier_enable 1
-& $adb shell settings put secure package_verifier_enable 1
-& $adb shell settings put global verifier_verify_adb_installs 1
+```sh
+adb shell monkey -p com.monify.player -c android.intent.category.LAUNCHER 1
 ```
 
-Verify installation:
+Do not disable Android package verification as a routine installation step. If installation is blocked, inspect the exact ADB/Play Protect message and use the device's supported install flow.
 
-```powershell
-& $adb shell pm list packages | Select-String com.monify.player
-& $adb shell dumpsys package com.monify.player | Select-String "firstInstallTime|lastUpdateTime|RECORD_AUDIO|READ_MEDIA_AUDIO|POST_NOTIFICATIONS"
+## Debugging
+
+Capture app logs:
+
+```sh
+adb logcat -c
+adb logcat -v time
 ```
 
-Launch the app:
+Filter relevant tags where available:
 
-```powershell
-& $adb shell monkey -p com.monify.player -c android.intent.category.LAUNCHER 1
+```sh
+adb logcat -v time MusicJPVoice:* MusicJPVoiceService:* LocalBackendPlugin:* MusicPlaybackService:* *:S
 ```
 
-## Live debugging
+## GitHub Actions
 
-Clear old logs and capture relevant service output:
+The workflow is `.github/workflows/android.yml`. It runs for pushes to the configured development branches, pull requests targeting `main`, and manual dispatch. It installs locked npm dependencies, checks JavaScript syntax, runs `npm test`, synchronizes Capacitor, runs Gradle unit tests and lint, builds the debug APK, verifies its signature, and uploads the APK artifact.
 
-```powershell
-& $adb logcat -c
-& $adb logcat -v time MusicJPVoice:* MusicJPVoiceService:* LocalBackendPlugin:* *:S
-```
+If testing the actual Picovoice wake-word engine in CI is required, configure the `PICOVOICE_ACCESS_KEY` repository secret and provide the private keyword model through a secure build process. The repository should not contain the private access key or generated model.
 
-Voice recognition, local library, stream extraction, and playback diagnostics should use these tags:
+## Device validation
 
-- `MusicJPVoice`
-- `MusicJPVoiceService`
-- `LocalBackendPlugin`
-- `MusicPlaybackService`
-
-## GitHub Actions alternative
-
-The repository also contains a GitHub Actions Android build workflow. A pushed branch can trigger `.github/workflows/android.yml` and upload `musicjp-debug-apk`.
-
-GitHub Actions is useful when local SDK or runner setup is unavailable, but local ADB installation is faster for OnePlus testing.
-
-## Current playback boundary
-
-The known-good recovery branch retains HTML `<audio>` playback from commit `cd4b445`. Native MediaPlayer/ExoPlayer experimentation must not replace this path until it has a proven device run.
-
-## Current voice boundary
-
-The mic button is opt-in and starts native `SpeechRecognizer` while the app is active. It does not register a system-wide Google-style wake word.
-
-The app attempts on-device recognition when Android provides it. The foreground recognition service uses a silent notification channel. “MusicJP” wake handling and command fallback remain in JavaScript.
+A successful CI build does not prove microphone or wake-word behavior on a physical device. Verify microphone permission, hands-free enable/disable, wake detection, command recognition, screen-off behavior, notification controls, and battery restrictions on the target Android device.
