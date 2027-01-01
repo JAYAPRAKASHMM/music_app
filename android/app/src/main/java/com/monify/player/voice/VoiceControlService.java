@@ -39,7 +39,7 @@ public class VoiceControlService extends Service implements RecognitionListener 
   if(i==null)return START_NOT_STICKY;
   if(ACTION_STOP.equals(i.getAction())) stopListening();
   else if(ACTION_START_WAKE.equals(i.getAction())) {commandOnly=false;if(!active)startListening();}
-  else if(ACTION_START.equals(i.getAction())) {commandOnly=true;if(!active)startListening();else worker.execute(this::startCommand);}
+  else if(ACTION_START.equals(i.getAction())) {commandOnly=true;if(!active)startListening();else worker.execute(()->{releaseCapture();startCommand();});}
   return START_NOT_STICKY;
  }
  private void startListening(){
@@ -87,7 +87,7 @@ public class VoiceControlService extends Service implements RecognitionListener 
  }
  private void finishEmpty(){if(!active||speech==null||handled)return;handled=true;closeSpeech();emit("state","","No command heard",-9999);resumeWake();}
  private void resumeWake(){if(commandOnly){stopListening();return;}try{startKws();}catch(Exception e){fail("Could not resume wake-word listener: "+e.getMessage(),e);}}
- private void acceptResult(String json){if(!active||handled)return;String text=extract(json,"text");if(text.isEmpty())return;handled=true;worker.execute(()->{if(!active)return;closeSpeech();emit("result",text,"Heard: "+text,-9999);resumeWake();});}
+ private void acceptResult(String json){if(!active||handled)return;String text=extract(json,"text");if(text.isEmpty())return;handled=true;worker.execute(()->{if(!active)return;closeSpeech();emit("result",commandOnly?text:"MusicJP "+text,"Heard: "+text,-9999);resumeWake();});}
  @Override public void onResult(String h){acceptResult(h);}
  @Override public void onFinalResult(String h){acceptResult(h);}
  @Override public void onPartialResult(String h){String p=extract(h,"partial");if(!p.isEmpty())emit("partial",p,"Hearing speech",-9999);}
