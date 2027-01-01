@@ -1,7 +1,9 @@
 package com.monify.player.voice;
 
+import android.Manifest;
 import android.app.*;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.*;
 import android.os.*;
@@ -65,8 +67,13 @@ public class VoiceControlService extends Service implements RecognitionListener 
   file(stage,"tokens.txt");file(stage,"keywords.txt");file(stage,"decoder-epoch-12-avg-2-chunk-16-left-64.onnx");file(stage,"encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx","encoder-epoch-12-avg-2-chunk-16-left-64.onnx");
   delete(dest);if(!stage.renameTo(dest))throw new IOException("KWS model install failed");archive.delete();return dest;
  }
+ private void requireMicrophonePermission(){
+  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
+   throw new SecurityException("Microphone permission is required for voice control.");
+ }
  private void startKws() throws Exception {
   if(!active||commandOnly||switching)return;
+  requireMicrophonePermission();
   int min=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);if(min<=0)throw new IOException("AudioRecord buffer unavailable");
   AudioRecord a=new AudioRecord(MediaRecorder.AudioSource.MIC,RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min*2,6400));
   if(a.getState()!=AudioRecord.STATE_INITIALIZED){a.release();throw new IOException("Microphone initialization failed");}
@@ -83,7 +90,7 @@ public class VoiceControlService extends Service implements RecognitionListener 
   if(!new File(stage,"am").isDirectory()||!new File(stage,"conf").isDirectory())throw new IOException("Vosk model incomplete");delete(dest);if(!stage.renameTo(dest))throw new IOException("Vosk model install failed");zip.delete();return dest;
  }
  private void startCommand(){
-  if(!active)return;try{if(voskModel==null)voskModel=new Model(installVosk().getAbsolutePath());closeSpeech();handled=false;recognizer=new Recognizer(voskModel,RATE);speech=new SpeechService(recognizer,RATE);if(!speech.startListening(this))throw new IOException("Vosk microphone unavailable");deadline=System.currentTimeMillis()+8000;handler.postDelayed(()->{if(active&&speech!=null&&System.currentTimeMillis()>=deadline)finishEmpty();},8500);}catch(Exception e){fail("Command recognition failed: "+e.getMessage(),e);}
+  if(!active)return;try{requireMicrophonePermission();if(voskModel==null)voskModel=new Model(installVosk().getAbsolutePath());closeSpeech();handled=false;recognizer=new Recognizer(voskModel,RATE);speech=new SpeechService(recognizer,RATE);if(!speech.startListening(this))throw new IOException("Vosk microphone unavailable");deadline=System.currentTimeMillis()+8000;handler.postDelayed(()->{if(active&&speech!=null&&System.currentTimeMillis()>=deadline)finishEmpty();},8500);}catch(Exception e){fail("Command recognition failed: "+e.getMessage(),e);}
  }
  private void finishEmpty(){if(!active||speech==null||handled)return;handled=true;closeSpeech();emit("state","","No command heard",-9999);resumeWake();}
  private void resumeWake(){if(commandOnly){stopListening();return;}try{startKws();}catch(Exception e){fail("Could not resume wake-word listener: "+e.getMessage(),e);}}
