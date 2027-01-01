@@ -1,331 +1,84 @@
-# Monify Architecture And Hot Paths
-
-This document describes the current technical architecture of the project and the runtime hot paths that matter most in daily usage.
-
-## Tech stack
-
-### Frontend
-
-- Vanilla HTML, CSS, and JavaScript in `client/`
-- `lucide` icons loaded from CDN
-- HTML5 `<audio>` element for playback
-- `localStorage` for recently played songs and trending cache persistence
-
-### Android app shell
-
-- Capacitor Android wrapper
-- Native plugin: `LocalBackendPlugin`
-- `NewPipeExtractor` for direct YouTube audio stream resolution
-- Android `DownloadManager` for native downloads
-
-### Backend
-
-- Node.js + Express in `server/`
-- YouTube Data API v3 for search and metadata
-- `yt-dlp` + `ffmpeg` for web streaming and browser downloads
-
-## Project directory
-
-```text
-MusicPlayer/
-|- client/
-|  |- assets/
-|  |  |- app.js
-|  |  |- config.js
-|  |  `- styles.css
-|  `- index.html
-|- android/
-|  `- app/src/main/java/com/monify/player/
-|     |- MainActivity.java
-|     `- plugins/LocalBackendPlugin.java
-|- server/
-|  `- src/
-|     |- app.js
-|     |- routes/
-|     |  |- search.routes.js
-|     |  `- stream.routes.js
-|     |- services/
-|     |  |- streaming.service.js
-|     |  `- youtube-search.service.js
-|     `- utils/
-|- README.md
-|- DOWNLOAD_FLOW_PLAN.md
-`- ARCHITECTURE_HOTPATH.md
-```
-
-## Default landing flow
-
-When the landing page loads, these actions happen immediately.
-
-1. `index.html` loads the UI shell, `config.js`, and `app.js`.
-2. `lucide.createIcons()` renders the icon placeholders.
-3. `selectVideo(DEFAULT_SONG, { keepSearchOpen: true })` runs.
-4. `selectVideo()` updates `state.selectedVideo`, pushes the song into `recentlyPlayed`, stores that in `localStorage`, and updates the player UI.
-5. `resolveSongMetadata()` runs for the selected song.
-6. If the app is running on Android with the native plugin available, metadata resolution stops there because native search already returns enough metadata.
-7. If the app is running as a web app, `resolveSongMetadata()` can call `GET /api/resolve?url=...` to fill in title, channel, and thumbnail if needed.
-8. `preloadTrending()` starts in the background.
-9. `updateProgressUi(0)` resets the seek bar and time labels.
-10. No autoplay happens by default.
-
-### User-visible result
-
-- The player screen opens with the default song art and metadata.
-- The app is idle but ready to play.
-- Trending songs begin warming in the background.
+# MusicJP Architecture and Runtime Flows
 
-## What happens when Play is clicked
+This document describes the implementation currently present in the repository. It is the source of truth for component ownership and runtime paths; older project notes should not override the code.
 
-The play flow depends on whether the app is running in the browser or inside the Android Capacitor shell.
+## 1. System boundaries
 
-### Shared frontend flow
-
-1. The play button triggers `togglePlayback()`.
-2. If no audio source is loaded yet, `togglePlayback()` calls `startPlayback()`.
-3. `startPlayback()` sets loading state and shows `Starting stream...`.
-4. `startPlayback()` calls `resolveStreamUrl(state.selectedVideo.url)`.
+| Layer | Owns | Must not own |
+|---|---|---|
+| Browser client (`client/`) | UI, player state, search presentation, queue, local preferences, lyrics rendering, voice-command parsing | Native Android lifecycle or backend process management |
+| Capacitor Android plugins | Android permissions, local media access, stream extraction, downloads, microphone service integration | UI rendering or business decisions that belong in the client |
+| Express API (`server/src/routes/`) | HTTP input validation, status codes, response serialization | Provider-specific orchestration or process lifecycle |
+| Backend services (`server/src/services/`) | YouTube/lyrics provider calls, stream pipeline creation, capacity control | DOM access or Android APIs |
+| Shared utilities/config (`server/src/utils/`, `server/src/config/`) | Small reusable parsing, validation, cache, and configuration concerns | Cross-feature orchestration |
 
-### Android native playback path
+Dependency direction is intentionally simple: routes call services and utilities; services consume configuration and utilities; the client calls either the web API or the Android plugin boundary. Avoid adding generic repositories, factories, dependency-injection frameworks, or extra abstraction layers unless a concrete second implementation or test seam requires them.
 
-If `window.Capacitor.Plugins.LocalBackendPlugin` exists:
+## 2. Runtime architecture
 
-1. `resolveStreamUrl()` calls `LocalBackendPlugin.getStreamUrl({ url })`.
-2. The Capacitor bridge invokes `LocalBackendPlugin.getStreamUrl(...)` in Java.
-3. The plugin uses `NewPipeExtractor` to fetch `StreamInfo` for the YouTube URL.
-4. It reads `audioStreams` from the extractor result.
-5. It prefers a direct `M4A` stream because it is the safest option for Android WebView audio playback.
-6. If no `M4A` direct stream exists, it falls back to the first direct audio URL.
-7. The plugin returns the direct stream URL to JavaScript.
-8. `startPlayback()` assigns that direct URL to `elements.audio.src`.
-9. The browser engine inside WebView begins streaming directly from the resolved media URL.
-10. On success, the UI switches to playing state.
+### Web
 
-### Web / backend playback path
+- Express serves `client/` as static content and mounts the API routes.
+- Search: `GET /api/search` -> YouTube Data API search and video details -> normalized results.
+- Playback: `GET /api/stream` -> validated YouTube URL and quality -> stream-capacity slot -> yt-dlp stdout -> FFmpeg stdin -> MP3 response.
+- Download: `GET /api/download` uses the same streaming pipeline and adds an attachment filename.
+- Metadata: `GET /api/resolve` uses YouTube oEmbed.
+- Lyrics: `GET /api/lyrics` -> LRCLIB first -> optional Musixmatch fallback. `GET /api/lyrics/providers` reports provider configuration.
 
-If the native plugin is not available:
+### Android
 
-1. `resolveStreamUrl()` falls back to `buildMediaUrl('/api/stream')`.
-2. That creates a URL like `/api/stream?url=<youtube-url>&quality=<bitrate>`.
-3. The `<audio>` element requests that backend route.
-4. Express validates the URL and bitrate.
-5. The backend acquires a stream capacity slot.
-6. `createStreamingPipeline()` launches `yt-dlp` and `ffmpeg`.
-7. `yt-dlp` pulls the source audio from YouTube.
-8. `ffmpeg` transcodes the stream to MP3 at the selected bitrate.
-9. `ffmpeg.stdout` is piped directly to the HTTP response.
-10. The browser plays that MP3 stream as bytes arrive.
+- Search calls YouTube Data API v3 from the client.
+- Playback calls `LocalBackendPlugin.getStreamUrl`; NewPipeExtractor selects a direct audio URL. The WebView audio element remains the playback engine.
+- Download calls `LocalBackendPlugin.download`; Android DownloadManager owns the transfer.
+- Local library calls `getSavedSongs` or `getSavedSongsFast` to scan Downloads. Artwork extraction is optional on the fast path.
+- Voice control crosses the `VoiceControlPlugin` boundary. Sherpa-ONNX performs local “MUSIC JP” keyword spotting, then Vosk handles the command. Model files are downloaded on first use and kept in app-private storage.
 
-### Important playback cleanup behavior
+### Lyrics platform split
 
-When playback is stopped through `stopPlayback()`:
+The browser/web path calls the Express lyrics route. The Android WebView calls LRCLIB directly through `lyrics-provider.js`, because the Express API is not hosted at the WebView's local origin. Both paths return the normalized lyrics shape consumed by `lyrics.js`; provider matching implementations are separate today and must be regression-tested together if changed.
 
-- `audio.pause()` is called
-- the `src` attribute is removed
-- `audio.load()` is called
+## 3. Important ownership and invariants
 
-That is important because it actively tears down the network stream instead of leaving the browser buffering in the background.
+- `client/assets/app.js` owns selected-track, playback, queue, search, and UI state. Keep DOM operations out of backend services.
+- `client/assets/lyrics.js` owns LRC parsing, active-line selection, scrolling, and panel state. The provider module only retrieves and scores catalogue results.
+- `stream.routes.js` owns request validation and response lifecycle. `streaming.service.js` owns child-process construction and idempotent cleanup. `stream-capacity.service.js` owns concurrency slots.
+- Every acquired stream slot must be released exactly once, including client disconnect and process failure paths.
+- Native media access and microphone operation require Android permission checks. Do not move these responsibilities into JavaScript-only code.
+- Wake-word detection and speech recognition are separate stages: Sherpa-ONNX detects the phrase; Vosk recognizes the command.
+- The client YouTube key is delivered to a WebView and is therefore public. Restrict it in Google Cloud; never put private server credentials in client assets.
 
-## What happens when Download is clicked
+## 4. Backend design
 
-The download flow also splits into Android native and web/backend behavior.
+The backend uses a small route -> service -> utility structure:
 
-### Shared frontend validation
+- Routes validate HTTP inputs and translate service outcomes into HTTP responses.
+- Services contain provider orchestration and external process work.
+- Utilities are limited to reusable low-level operations such as YouTube URL/quality validation, ISO duration parsing, and timed LRU caching.
+- Configuration is loaded once through `config/env.js`; `config/youtube.js` reads the resolved process environment for its API key.
 
-1. Clicking the download button triggers `downloadSelectedVideo()`.
-2. If no song is selected, nothing happens.
-3. If the song duration is greater than 420 seconds, the action is blocked with the existing length warning.
-4. The selected title is used as the base download filename.
+Keep provider-specific behavior in its service. Do not make route modules reach directly into provider APIs or child processes.
 
-### Android native download path
+## 5. Failure and lifecycle handling
 
-If `hasNativeBackend()` is true:
+- A web stream is a pair of child processes connected by pipes. A response close, request abort, or process failure must converge on idempotent cleanup.
+- Native stream resolution can fail independently of WebView playback; preserve the existing fallback/error boundary rather than silently changing the player engine.
+- Lyrics misses are distinct from provider/network failures. Keep `LYRICS_NOT_FOUND` separate from temporary provider errors.
+- Voice model download, microphone startup, and wake-word recognition can fail independently. Surface the failure and let the user disable hands-free mode.
+- Background microphone behavior is Android-version and device-vendor dependent; CI cannot establish physical-device behavior.
 
-1. The UI enters loading state and shows `Preparing download...`.
-2. JavaScript calls `LocalBackendPlugin.download({ url, title })`.
-3. The native plugin resolves the preferred direct audio stream using the same extractor logic used for playback.
-4. The plugin sanitizes the filename.
-5. It infers a file extension from the selected stream format, typically `m4a` or `webm`.
-6. It builds an Android `DownloadManager.Request` using the direct stream URL.
-7. The request is queued into Android `DownloadManager`.
-8. Android handles the network download outside the web layer.
-9. The plugin returns metadata such as `downloadId`, `filename`, and `mimeType`.
-10. The frontend shows `Download started` with the filename.
+## 6. Test strategy
 
-### Native download result
+- Run `npm test` for voice command, lyrics parsing/provider, and backend lyrics service tests.
+- Run `node --check` for changed JavaScript modules.
+- Run `cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug` for Android checks.
+- Validate playback, downloads, local media listing, microphone permission, wake-word detection, command recognition, and screen-off behavior on a physical device.
 
-- Files are saved in the device Downloads directory.
-- Native download saves the original resolved container, not MP3.
-- This is intentional because the current Android architecture does not use native `yt-dlp`/`ffmpeg` transcoding.
+When refactoring a hot path, add or update a regression test before changing its behavior. A line-count reduction is not a quality improvement if it obscures lifecycle ownership or removes a guard.
 
-### Web / backend download path
+## 7. Refactoring rules
 
-If the native plugin is not available:
-
-1. The frontend creates an invisible anchor element.
-2. The anchor points to `/api/download?url=...&quality=...&title=...&duration=...`.
-3. The browser requests the backend route.
-4. `stream.routes.js` validates the request and applies the same duration guard.
-5. The request is routed through the same streaming pipeline as playback.
-6. The backend adds `Content-Disposition: attachment; filename="<title>.mp3"`.
-7. The browser treats the response as a downloadable MP3 file.
-
-## What happens when Search is used
-
-There are two search paths.
-
-### Search UI behavior
-
-1. Clicking the search button opens the search view.
-2. `showSearchView()` first tries to show cached trending results immediately.
-3. Submitting the form calls `searchVideos(query, { label: 'Search results' })`.
-4. `searchVideos()` normalizes the query to lowercase for in-memory caching.
-5. If the query already exists in `state.cache`, results render immediately with no network call.
-
-### Android native search path
-
-If `window.Capacitor?.isNativePlatform?.()` is true:
-
-1. `searchVideos()` calls `performNativeYoutubeSearch(query)`.
-2. The frontend reads the YouTube API key from `window.MONIFY_CONFIG.youtubeApiKey` or `localStorage`.
-3. It calls the YouTube Data API `search` endpoint to fetch video IDs.
-4. It then calls the YouTube Data API `videos` endpoint to fetch durations and thumbnails.
-5. Results are filtered:
-   - duration must be at least 60 seconds
-   - duration must be below 360 seconds
-   - titles containing `#shorts` are removed
-6. The final list is cached into `state.cache` and rendered.
-
-### Web / backend search path
-
-If the app is running in the browser:
-
-1. `searchVideos()` calls `GET /api/search?q=<query>`.
-2. `search.routes.js` trims the query and appends `song` if it does not already end with `song` or `songs`.
-3. `youtube-search.service.js` checks its server-side timed LRU cache.
-4. If the result is not cached, it calls YouTube Data API `search`.
-5. It then calls YouTube Data API `videos`.
-6. The backend maps raw API responses into the app’s result structure.
-7. The backend filters out shorts and out-of-range durations.
-8. Results are cached server-side and then returned to the client.
-9. The client stores the results in its own in-memory `state.cache` and renders them.
-
-### Result selection after search
-
-When a user clicks a result item:
-
-1. `selectVideo(item)` runs
-2. the UI is updated immediately
-3. the item is inserted into recently played
-4. metadata is resolved if necessary
-5. `startPlayback()` is called right after selection
-
-## What happens with Local Downloads
-
-The app features a dedicated local media scanner to play offline tracks directly from device storage.
-
-### Native directory scanning
-
-If `window.Capacitor.Plugins.LocalBackendPlugin` exists:
-
-1. Clicking the "Local Downloads" button invokes `LocalBackendPlugin.getSavedSongs()`.
-2. The Capacitor plugin requests native `READ_EXTERNAL_STORAGE` and `READ_MEDIA_AUDIO` permissions runtime.
-3. Once granted, it scans the `Environment.DIRECTORY_DOWNLOADS` directory for `.mp3`, `.m4a`, `.aac`, `.webm`, and `.opus` formats.
-4. For each file, it instantiates `MediaMetadataRetriever` to extract embedded thumbnail ID3 tags and converts them to base64 images.
-5. Files are sorted by the latest modified timestamp and returned to the frontend.
-
-### Frontend processing and UI
-
-1. The frontend stores all songs in `localDownloadsState.allSongs`.
-2. A custom Trie-based alphanumeric indexing algorithm tokenizes filenames, allowing instant search lookups for any substring inside the "Local Downloads" modal.
-3. The UI paginates results 100 at a time.
-4. Any song without an embedded thumbnail is uniformly assigned one of three high-res random fallback default thumbnails (`default download thumbnail_1/2/3.jpg`).
-5. When a local track is selected, the `PlaybackPool` isolates playback so `Next` and `Prev` interact exclusively with your downloaded history and local database, ensuring offline isolation.
-6. The frontend bypasses the Express streaming endpoints and assigns `elements.audio.src` directly to the `file://` converted URL structure via Capacitor, playing directly from disk.
-7. Quality toggles normally tied to `yt-dlp` bitrates are safely hidden to prevent stream crashes.
-
-## How trending song cache works
-
-Trending uses both persistent cache and in-memory cache.
-
-### Query used
-
-The app currently uses this hardcoded query:
-
-- `tamil trending songs`
-
-### Background preload
-
-On first page load, `preloadTrending()` runs automatically.
-
-1. It checks `localStorage.getItem('monify_trending')`.
-2. It checks `localStorage.getItem('monify_trending_time')`.
-3. If cached data exists and is less than 2 hours old, the cached list is loaded into `state.trendingResults` and no new network request is made.
-4. If the cache is missing or expired, `searchVideos(TRENDING_QUERY, { skipRender: true, limit: 50 })` is executed.
-5. The fetched results are stored in `state.trendingResults`.
-6. The same results are serialized into `localStorage` with a timestamp.
-
-### Search-view trending behavior
-
-When the search view opens:
-
-1. `showSearchView()` first checks `state.cache.get(TRENDING_QUERY)`.
-2. If not found, it falls back to `state.trendingResults`.
-3. If either contains data, the UI renders those songs immediately under the label `Trending Now`.
-4. If nothing is available yet, `searchVideos(TRENDING_QUERY, { cacheAsTrending: true, limit: 50, label: 'Trending Now' })` runs.
-5. When `cacheAsTrending` is true, `searchVideos()` copies the first 10 results into `state.trendingResults`.
-
-### Where trending is used later
-
-Trending is not just for the search page.
-
-It is also the source pool for:
-
-- `Play Something New`
-- next/previous navigation when trending is available
-- random playback on song end
-
-If `state.trendingResults` is empty, the app falls back to `DEFAULT_SONG`.
-
-## Supporting state objects on hot paths
-
-### Frontend state
-
-`state` in `client/assets/app.js` carries the live runtime state:
-
-- `selectedVideo`
-- `isPlaying`
-- `isLoading`
-- `searchResults`
-- `trendingResults`
-- `recentlyPlayed`
-- `cache`
-- `metadataCache`
-- `progressLocked`
-- `activeQueryLabel`
-
-### Backend caches
-
-The backend search service uses:
-
-- `TimedLruCache` for completed search responses
-- `inFlightSearches` to deduplicate concurrent identical searches
-
-This prevents repeated YouTube API calls when the same query is requested simultaneously.
-
-## Current architecture summary
-
-The current app is hybrid.
-
-### On Android
-
-- Search: YouTube Data API directly from the frontend
-- Play: native `NewPipeExtractor` stream resolution
-- Download: native `DownloadManager` using the resolved direct stream URL
-
-### On the web
-
-- Search: Express backend + YouTube Data API
-- Play: Express + `yt-dlp` + `ffmpeg`
-- Download: Express + `yt-dlp` + `ffmpeg` with attachment headers
-
-That split is intentional. It keeps the working Android playback/download path free from the older native `yt-dlp` execution design, while preserving the existing backend pipeline for browser usage.
+1. Prefer deleting genuinely unused code over renaming or wrapping it.
+2. Extract a helper only when it removes meaningful duplication and makes ownership clearer; do not create one-use abstractions just to reduce line count.
+3. Keep public route paths, Capacitor plugin names/methods, event names, persisted localStorage keys, and response shapes stable unless a separately reviewed migration is included.
+4. Avoid broad rewrites of the player or native voice service in cleanup-only changes.
+5. Update this document and the README whenever a runtime boundary or setup requirement changes.

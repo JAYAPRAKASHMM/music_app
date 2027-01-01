@@ -1,37 +1,33 @@
 # Project Memory
 
-## 2026-03-13
+## Current implementation (2027-01-01)
 
-### Current Architecture
+This section reflects the repository after the MusicJP wake-word feature was merged. For component boundaries and detailed flows, see [ARCHITECTURE_HOTPATH.md](../ARCHITECTURE_HOTPATH.md).
 
-- The app is a local streaming wrapper with a static frontend in `client/` and an Express backend in `server/`.
-- The server exposes `GET /api/health` and `GET /api/stream`.
-- Audio flow: browser -> Express -> `yt-dlp` -> `ffmpeg` -> browser audio element.
+- Product: MusicJP, a hybrid Capacitor 8 Android music player with a vanilla JavaScript client and Express backend.
+- Web search and playback: Express routes call YouTube Data API and stream through yt-dlp/FFmpeg.
+- Android search: client calls YouTube Data API directly.
+- Android playback: NewPipeExtractor resolves a direct audio URL; the WebView audio element plays it.
+- Downloads: Android DownloadManager on Android; backend attachment stream on web.
+- Lyrics: LRCLIB primary; optional Musixmatch fallback on the web backend. Android queries LRCLIB directly from the WebView.
+- Hands-free voice: Sherpa-ONNX local keyword spotting followed by Vosk command recognition. Models download on first activation to app-private storage.
+- Backend structure: routes -> services -> utilities/configuration. Avoid extra abstraction layers without a concrete need.
+- Root `.env` is loaded by `server/src/config/load-env.js`; it is not `server/.env`.
 
-### Changes Made
+## Development constraints
 
-- Refactored the backend into `server/src/config`, `server/src/routes`, `server/src/services`, and `server/src/utils`.
-- Split the frontend into `client/index.html`, `client/assets/styles.css`, and `client/assets/app.js`.
-- Added request validation for YouTube hosts and supported bitrates.
-- Added a root `README.md` with install and run instructions.
-- Fixed incorrect static path resolution for `client/index.html`.
-- Hardened stream cleanup to avoid server crashes when playback is stopped mid-stream.
-- Added official YouTube Data API search support using the API key from `api.apikey`.
-- Added a search-first UI that only shows titles for videos shorter than 6 minutes.
-- Added a selected-result player view with visible quality selection, play, and download actions.
-- Added in-memory TTL caching and in-flight deduplication for YouTube search queries.
-- Added a stream concurrency limiter so transcoding load is capped instead of overloading the server.
-- Added basic stream timing logs for start, first-byte, and shutdown reason tracking.
+- Preserve the HTML audio playback path and existing Android NewPipeExtractor/DownloadManager boundaries.
+- Preserve public API paths, Capacitor plugin method/event names, localStorage keys, and response shapes during cleanup.
+- Keep stream process cleanup idempotent and release concurrency slots exactly once.
+- Treat the client YouTube API key as public because it is shipped to the WebView; restrict it in Google Cloud. Keep private credentials server-side.
+- CI builds cannot validate real microphone, audio, or device-vendor background behavior; test those on physical Android devices.
 
-### Current Product Direction
+## Historical notes
 
-- Keep the runtime simple: one Node server serving both API and frontend.
-- Avoid adding heavy frontend tooling until search, metadata, and queueing requirements are stable.
-- Prefer server-side wrappers for YouTube interactions instead of scraping directly from the browser.
+The 2026-03-13 notes below are retained as history, not current setup guidance. They described an earlier version with only health/stream endpoints and a smaller feature set. Do not use them to infer the current repository layout or runtime paths.
 
-### Recommended Next Steps
+### 2026-03-13
 
-1. Add a YouTube search endpoint wrapper on the server.
-2. Return lightweight metadata before playback.
-3. Add automated tests around search filtering, stream validation, and process cleanup.
-4. Add queue and playlist features only after search is stable.
+- The backend was first split into config, routes, services, and utilities.
+- Initial work added YouTube URL/bitrate validation, TTL caching, in-flight search deduplication, stream concurrency limits, and stream lifecycle logs.
+- The original product direction favored a small static frontend and one Node server serving the UI and API.
