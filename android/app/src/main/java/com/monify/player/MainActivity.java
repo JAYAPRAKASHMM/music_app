@@ -9,7 +9,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(com.monify.player.plugins.LocalBackendPlugin.class);
         registerPlugin(com.monify.player.plugins.VoiceControlPlugin.class);
         registerPlugin(com.monify.player.plugins.VoicePermissionPlugin.class);
-        registerPlugin(com.monify.player.plugins.VoicePermissionPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

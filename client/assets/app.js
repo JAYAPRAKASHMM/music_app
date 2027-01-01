@@ -18,7 +18,11 @@ const AppConfig = (() => {
     set minDuration(val) { const s = getSaved(); s.minDuration = val; save(s); },
     get voiceListenerEnabled() {
       const saved = getSaved();
-      return saved.voiceListenerEnabled !== false;
+      // Enable hands-free listening on fresh installs. Preserve an explicit
+      // user choice to turn it off on existing installs.
+      return typeof saved.voiceListenerEnabled === 'boolean'
+        ? saved.voiceListenerEnabled
+        : true;
     },
     set voiceListenerEnabled(val) {
       const s = getSaved();
@@ -290,26 +294,6 @@ function renderResults(items) {
       startPlayback();
     });
     elements.results.appendChild(btn);
-  });
-
-  const voiceListenerStatus = document.getElementById('voice-listener-status');
-  const voiceListenerLabel = document.getElementById('voice-listener-label');
-
-  function setListenerStatus(active) {
-    nativeVoiceActive = active;
-    voiceListenerStatus?.classList.toggle('active', active);
-    if (voiceListenerLabel) voiceListenerLabel.textContent = active ? 'Listener on' : 'Listener off';
-    voiceControlBtn?.classList.toggle('listening', active);
-  }
-
-  voiceListenerStatus?.addEventListener('click', () => {
-    if (nativeVoiceActive) {
-      window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
-      setListenerStatus(false);
-    } else {
-      showVoiceProgress('Listening', 'Say “MusicJP” and a command.');
-      startVoiceRecognition();
-    }
   });
 
   refreshIcons();
@@ -855,12 +839,12 @@ document.getElementById('save-settings-btn')?.addEventListener('click', async ()
   const tL = parseInt(document.getElementById('config-trending-limit').value, 10);
   const rawUrl = document.getElementById('config-default-url').value.trim();
   const apiKey = document.getElementById('config-api-key').value.trim();
-  const listenerEnabled = document.getElementById('config-voice-listener')?.checked ?? true;
+  const listenerEnabled = document.getElementById('config-voice-listener')?.checked ?? false;
   AppConfig.voiceListenerEnabled = listenerEnabled;
   if (listenerEnabled) {
-    window.Capacitor?.Plugins?.VoiceControlPlugin?.startSession?.().catch(() => {});
+    window.Capacitor?.Plugins?.VoiceControlPlugin?.startWakeWord?.().catch(() => {});
   } else {
-    window.Capacitor?.Plugins?.VoiceControlPlugin?.stopSession?.();
+    window.Capacitor?.Plugins?.VoiceControlPlugin?.stopWakeWord?.();
   }
 
   if (minD > 0) AppConfig.minDuration = minD;
@@ -1195,6 +1179,32 @@ let localSongCacheAt = 0;
 let voiceProgressTimer = null;
 let followUpVoiceListening = false;
 let nativeVoiceActive = false;
+
+let wakeWordCommandPending = false;
+const voiceListenerStatus = document.getElementById('voice-listener-status');
+const voiceListenerLabel = document.getElementById('voice-listener-label');
+function setListenerStatus(active) {
+  nativeVoiceActive = active;
+  voiceListenerStatus?.classList.toggle('active', active);
+  if (voiceListenerLabel) voiceListenerLabel.textContent = active ? 'Hands-free on' : 'Hands-free off';
+  voiceControlBtn?.classList.toggle('listening', active);
+}
+voiceListenerStatus?.addEventListener('click', () => {
+  const plugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
+  if (AppConfig.voiceListenerEnabled) {
+    AppConfig.voiceListenerEnabled = false;
+    plugin?.stopWakeWord?.();
+    setListenerStatus(false);
+  } else {
+    AppConfig.voiceListenerEnabled = true;
+    plugin?.startWakeWord?.().catch((error) => {
+      AppConfig.voiceListenerEnabled = false;
+      setListenerStatus(false);
+      showVoiceProgress('Hands-free unavailable', error?.message || 'Could not start wake-word detection.');
+    });
+  }
+});
+
 let musicWasPlayingBeforeVoice = false;
 function playAppWakeTone() {
   // Deliberately silent: Android SpeechRecognizer may already emit system
@@ -1417,7 +1427,9 @@ async function startVoiceRecognition(options = {}) {
     }
     const transcript = transcripts.find((item) => window.MusicJPVoice.parseVoiceCommand(item).activated)
       || transcripts[0];
-    handleVoiceCommand(transcript).catch((error) => {
+    const command = wakeWordCommandPending ? `MusicJP ${transcript}` : transcript;
+    wakeWordCommandPending = false;
+    handleVoiceCommand(command).catch((error) => {
       showVoiceProgress('Voice command failed', error?.message || 'Could not complete the command.');
       closeVoiceProgress(3000);
     });
@@ -1486,6 +1498,24 @@ voiceInfoClose?.addEventListener('click', () => {
 });
 
 const nativeVoicePlugin = window.Capacitor?.Plugins?.VoiceControlPlugin;
+nativeVoicePlugin?.addListener?.('wakeWordEvent', ({ event, message }) => {
+  if (event === 'listening') {
+    setListenerStatus(true);
+    showVoiceProgress('MusicJP hands-free', 'Say “MusicJP” to activate voice commands.');
+  } else if (event === 'detected') {
+    setListenerStatus(true);
+    wakeWordCommandPending = true;
+    showVoiceProgress('MusicJP activated', 'Listening for your command now.');
+    musicWasPlayingBeforeVoice = !elements.audio.paused && !elements.audio.ended;
+
+  } else if (event === 'error') {
+    setListenerStatus(false);
+    AppConfig.voiceListenerEnabled = false;
+    showVoiceProgress('Wake word unavailable', message || 'Check the wake-word setup.');
+    closeVoiceProgress(5000);
+  }
+});
+
 nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: voiceState, errorCode }) => {
   if (voiceState === 'partial') {
     showVoiceProgress('Listening', 'Partial hearing...', transcript);
@@ -1508,7 +1538,7 @@ nativeVoicePlugin?.addListener?.('voiceResult', ({ transcript, message, state: v
       }
       return;
     }
-    if (message === 'Voice listening stopped') {
+    if (message === 'Voice listening stopped' || message === 'No command heard') {
       nativeVoiceActive = false;
       voiceControlBtn?.classList.remove('listening');
       setListenerStatus(false);
@@ -1553,7 +1583,7 @@ async function startDefaultVoiceListener() {
   }
   try {
     if (nativeVoiceActive) return;
-    await window.Capacitor?.Plugins?.VoiceControlPlugin?.startSession?.();
+    await window.Capacitor?.Plugins?.VoiceControlPlugin?.startWakeWord?.();
     nativeVoiceActive = true;
     setListenerStatus(true);
   } catch (error) {
