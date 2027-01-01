@@ -18,7 +18,11 @@ const AppConfig = (() => {
     set minDuration(val) { const s = getSaved(); s.minDuration = val; save(s); },
     get voiceListenerEnabled() {
       const saved = getSaved();
-      return saved.voiceListenerEnabled === true;
+      // Enable hands-free listening on fresh installs. Preserve an explicit
+      // user choice to turn it off on existing installs.
+      return typeof saved.voiceListenerEnabled === 'boolean'
+        ? saved.voiceListenerEnabled
+        : true;
     },
     set voiceListenerEnabled(val) {
       const s = getSaved();
